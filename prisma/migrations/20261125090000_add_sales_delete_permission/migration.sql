@@ -1,0 +1,1 @@
+ALTER TABLE "UserProfile" ADD COLUMN "canDeleteSales" BOOLEAN NOT NULL DEFAULT false;

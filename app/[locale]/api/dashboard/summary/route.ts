@@ -1,0 +1,175 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUserProfile } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const requestStarted = performance.now();
+    const user = await getCurrentUserProfile();
+    const authFinished = performance.now();
+    console.info("[PERF] dashboard-summary authMs:", Math.round(authFinished - requestStarted));
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (user.role === "SALES" || user.role === "STAFF") {
+      // Bangladesh local day: UTC+6
+      const now = new Date();
+      const bdNow = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+
+      const startOfDay = new Date(Date.UTC(
+        bdNow.getUTCFullYear(),
+        bdNow.getUTCMonth(),
+        bdNow.getUTCDate()
+      ) - 6 * 60 * 60 * 1000);
+
+      const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
+      const operationalSales = await prisma.sale.aggregate({
+        where: {
+          saleDate: { gte: startOfDay, lt: endOfDay },
+          isComplete: true,
+        },
+        _sum: { totalKg: true },
+        _count: { id: true },
+      });
+
+      return NextResponse.json({
+        success: true,
+        userRole: user.role,
+        data: {
+          fishSold: Number(operationalSales._sum.totalKg ?? 0),
+          todaySaleCount: operationalSales._count.id,
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    }
+
+    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
+      return NextResponse.json(
+        { error: "Forbidden." },
+        { status: 403 }
+      );
+    }
+
+    // Bangladesh local day: UTC+6
+    const now = new Date();
+    const bdNow = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+
+    const startOfDay = new Date(Date.UTC(
+      bdNow.getUTCFullYear(),
+      bdNow.getUTCMonth(),
+      bdNow.getUTCDate()
+    ) - 6 * 60 * 60 * 1000);
+
+    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
+    const databaseStarted = performance.now();
+    const [
+      todaySales,
+      bepariSales,
+      bepariBalances,
+      bepariPayments,
+
+      paikarPayments,
+      paikarBalances,
+      cashTotals,
+      businessSettings,
+    ] = await Promise.all([
+      prisma.sale.aggregate({
+        where: {
+          saleDate: { gte: startOfDay, lt: endOfDay },
+          isComplete: true,
+        },
+        _sum: { grossAmount: true, totalKg: true },
+        _count: { id: true },
+      }),
+
+      prisma.sale.aggregate({
+        where: { isComplete: true },
+        _sum: {
+          grossAmount: true,
+          commissionAmount: true,
+        },
+      }),
+
+      prisma.bepari.aggregate({
+        _sum: { openingBalance: true },
+      }),
+
+      prisma.bepariPayment.aggregate({
+        where: { status: "PAID" },
+        _sum: { amount: true },
+      }),
+
+
+      prisma.paikarPayment.aggregate({
+        where: { status: "PAID" },
+        _sum: { amount: true },
+      }),
+
+      prisma.paikar.aggregate({
+        _sum: { openingBalance: true },
+      }),
+
+      prisma.cashbookEntry.groupBy({
+        by: ["entryType"],
+        where: { entryType: { in: ["INCOME", "EXPENSE"] } },
+        _sum: { amount: true },
+      }),
+
+      prisma.businessSetting.findFirst(),
+    ]);
+    console.info("[PERF] dashboard-summary databaseMs:", Math.round(performance.now() - databaseStarted));
+
+    const number = (value: unknown) => Number(value ?? 0);
+
+    const todayGrossSales = number(todaySales._sum.grossAmount);
+    const todayFishSold = number(todaySales._sum.totalKg);
+
+    const bepariPayable =
+      number(bepariBalances._sum.openingBalance) +
+      number(bepariSales._sum.grossAmount) -
+      number(bepariSales._sum.commissionAmount) -
+      number(bepariPayments._sum.amount);
+
+    const paikarReceivable =
+      number(bepariSales._sum.grossAmount) +
+      number(paikarBalances._sum.openingBalance) -
+      number(paikarPayments._sum.amount);
+
+    const cashIncome = cashTotals.find(
+      (entry) => entry.entryType === "INCOME"
+    );
+
+    const cashExpense = cashTotals.find(
+      (entry) => entry.entryType === "EXPENSE"
+    );
+
+    const cashBalance =
+      number(businessSettings?.openingCashBalance) +
+      number(cashIncome?._sum.amount) -
+      number(cashExpense?._sum.amount);
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        todaySales: todayGrossSales,
+        fishSold: todayFishSold,
+        bepariPayable,
+        paikarReceivable,
+        cashBalance,
+        todaySaleCount: todaySales._count.id,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    console.error("Dashboard summary error:", error);
+    return NextResponse.json(
+      { error: "Failed to load dashboard summary" },
+      { status: 500 }
+    );
+  }
+}

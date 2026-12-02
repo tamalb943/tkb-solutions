@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Sale" ADD COLUMN     "finalTotalAmount" DECIMAL(14,2),
+ADD COLUMN     "finalWeight" DECIMAL(14,3) NOT NULL DEFAULT 0,
+ADD COLUMN     "totalBostaPrice" DECIMAL(14,2) NOT NULL DEFAULT 0,
+ADD COLUMN     "totalBostaWeight" DECIMAL(14,3) NOT NULL DEFAULT 0;

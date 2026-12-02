@@ -1,0 +1,19 @@
+{
+  "Login": {
+    "title": "Login",
+    "subtitle": "Sign in to your account",
+    "email": "Email",
+    "password": "Password",
+    "emailPlaceholder": "Enter your email",
+    "passwordPlaceholder": "Enter your password",
+    "submit": "Sign in",
+    "loading": "Signing in...",
+    "error": "Invalid email or password."
+  },
+  "Common": {
+    "appName": "TKB Solutions",
+    "language": "Language",
+    "bangla": "Bangla",
+    "english": "English"
+  }
+}

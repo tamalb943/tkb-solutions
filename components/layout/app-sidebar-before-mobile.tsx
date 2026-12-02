@@ -1,0 +1,245 @@
+"use client";
+import Image from "next/image";
+
+import { useEffect, useState } from "react";
+import { useLocale } from "next-intl";
+import { usePathname, useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { LayoutDashboard, ClipboardList, Users, UserRound, Package, ShoppingCart, FileText, CalendarCheck, Fish, CreditCard, Wallet, Landmark, Receipt, BarChart3, BrainCircuit, Settings, LogOut, Loader2, ChevronRight } from "lucide-react";
+
+const translations = {
+  en: {
+    navigation: "MAIN MENU",
+    dashboard: "Dashboard",
+    bepari: "Party Accounts",
+    paikar: "Paikar Accounts",
+    goods: "Goods Management",
+    tukka: "Daily Tukka",
+    sales: "Sales Management",
+    invoices: "Party Invoices",
+    paikarInvoices: "Paikar Invoices",
+    dailyClosing: "Daily Closing",
+    fishTypes: "Fish Types",
+    payments: "Payments",
+    cashbook: "Cashbook",
+    bankbook: "Bankbook",
+    expenses: "Expenses",
+    reports: "Reports",
+    aiAnalyst: "AI Analyst",
+    settings: "Settings",
+    staff: "Staff Management",
+    logout: "Logout",
+    loggingOut: "Logging out...",
+    logoutFailed: "Could not log out. Please try again.",
+  },
+  bn: {
+    navigation: "\u09AA\u09CD\u09B0\u09A7\u09BE\u09A8\u0020\u09AE\u09C7\u09A8\u09C1",
+    dashboard: "\u09A1\u09CD\u09AF\u09BE\u09B6\u09AC\u09CB\u09B0\u09CD\u09A1",
+    bepari: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u0020\u09B9\u09BF\u09B8\u09BE\u09AC",
+    paikar: "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u0020\u09B9\u09BF\u09B8\u09BE\u09AC",
+    goods: "\u09AE\u09BE\u09B2\u09BE\u09AE\u09BE\u09B2\u0020\u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
+    tukka: "\u09A6\u09C8\u09A8\u09BF\u0995\u0020\u099F\u09C1\u0995\u09BE",
+    sales: "\u09AC\u09BF\u0995\u09CD\u09B0\u09AF\u09BC\u0020\u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
+    invoices: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u0020\u0987\u09A8\u09AD\u09AF\u09BC\u09C7\u09B8",
+    paikarInvoices: "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u0020\u0987\u09A8\u09AD\u09AF\u09BC\u09C7\u09B8",
+    dailyClosing: "\u09A6\u09C8\u09A8\u09BF\u0995\u0020\u0995\u09CD\u09B2\u09CB\u099C\u09BF\u0982",
+    fishTypes: "\u09AE\u09BE\u099B\u09C7\u09B0\u0020\u09A7\u09B0\u09A8",
+    payments: "\u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F",
+    cashbook: "\u0995\u09CD\u09AF\u09BE\u09B6\u09AC\u09C1\u0995",
+    bankbook: "\u09AC\u09CD\u09AF\u09BE\u0982\u0995\u09AC\u09C1\u0995",
+    expenses: "\u0996\u09B0\u099A",
+    reports: "\u09B0\u09BF\u09AA\u09CB\u09B0\u09CD\u099F",
+    aiAnalyst: "\u098F\u0986\u0987 \u09AC\u09BF\u09B6\u09CD\u09B2\u09C7\u09B7\u0995",
+    settings: "\u09B8\u09C7\u099F\u09BF\u0982\u09B8",
+    staff: "\u09B8\u09CD\u099F\u09BE\u09AB\u0020\u09AE\u09CD\u09AF\u09BE\u09A8\u09C7\u099C\u09AE\u09C7\u09A8\u09CD\u099F",
+    logout: "\u09B2\u0997\u0986\u0989\u099F",
+    loggingOut: "\u09B2\u0997\u0986\u0989\u099F\u0020\u09B9\u099A\u09CD\u099B\u09C7...",
+    logoutFailed: "\u09B2\u0997\u0986\u0989\u099F\u0020\u0995\u09B0\u09BE\u0020\u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964\u0020\u0986\u09AC\u09BE\u09B0\u0020\u099A\u09C7\u09B7\u09CD\u099F\u09BE\u0020\u0995\u09B0\u09C1\u09A8\u0964",
+  },
+};
+
+const menu = [
+  { key: "dashboard", icon: "DB", path: "/dashboard" },
+  { key: "tukka", icon: "DT", path: "/tukka" },
+  { key: "bepari", icon: "PA", path: "/beparis" },
+  { key: "paikar", icon: "PK", path: "/paikars" },
+  { key: "goods", icon: "GM", path: "/goods" },
+  { key: "sales", icon: "SL", path: "/sales" },
+  { key: "invoices", icon: "PI", path: "/invoices" },
+  { key: "paikarInvoices", icon: "PK", path: "/paikar-invoices" },
+  { key: "dailyClosing", icon: "DC", path: "/daily-closing" },
+  { key: "fishTypes", icon: "FT", path: "/fish-types" },
+  { key: "payments", icon: "PM", path: "/payments" },
+  { key: "cashbook", icon: "CB", path: "/cashbook" },
+  { key: "bankbook", icon: "BB", path: "/bankbook" },
+  { key: "expenses", icon: "EX", path: "/expenses" },
+  { key: "reports", icon: "RP", path: "/reports" },
+  { key: "aiAnalyst", icon: "AI", path: "/ai-analyst" },
+  { key: "settings", icon: "ST", path: "/settings" },
+  { key: "staff", icon: "SF", path: "/staff" },
+] as const;
+
+const iconMap = {
+  dashboard: LayoutDashboard,
+  tukka: ClipboardList,
+  bepari: Users,
+  paikar: UserRound,
+  goods: Package,
+  sales: ShoppingCart,
+  invoices: FileText,
+  paikarInvoices: FileText,
+  dailyClosing: CalendarCheck,
+  fishTypes: Fish,
+  payments: CreditCard,
+  cashbook: Wallet,
+  bankbook: Landmark,
+  expenses: Receipt,
+  reports: BarChart3,
+  aiAnalyst: BrainCircuit,
+  settings: Settings,
+  staff: Users,
+};
+export default function AppSidebar() {
+  const locale = useLocale() as "en" | "bn";
+  const router = useRouter();
+  const pathname = usePathname();
+  const t = translations[locale];
+  const supabase = createClient();
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    fetch(`/${locale}/api/staff`, { cache: "no-store" })
+      .then((response) => {
+        if (active) setIsAdmin(response.ok);
+      })
+      .catch(() => {
+        if (active) setIsAdmin(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [locale]);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutError("");
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error("Logout failed:", error);
+      setLogoutError(t.logoutFailed);
+      setLoggingOut(false);
+      return;
+    }
+
+    router.replace(`/${locale}/login`);
+    router.refresh();
+  }
+
+  return (
+    <aside className="w-full shrink-0 bg-[#17243a] text-white md:sticky md:top-0 md:flex md:h-screen md:w-64 md:flex-col md:self-start">
+      <div className="border-b border-white/10 px-6 py-6">
+        <div className="mb-3 flex items-center gap-3">
+          <Image
+            src="/tkb-logo-final.png"
+            alt="TKB Logo"
+            width={56}
+            height={56}
+            className="h-14 w-14 object-contain"
+            priority
+          />
+          <div
+            className="font-sans text-[25px] font-bold leading-[0.85] tracking-wide text-white"
+            style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
+          >
+            TKB
+            <span className="block text-[15px] font-normal tracking-[0.12em] text-[#d6b36a]">SOLUTIONS</span>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-300">
+          M/s Tapan Kumar Barua
+        </p>
+      </div>
+
+      <nav className="p-4 md:min-h-0 md:flex-1 md:overflow-y-auto">
+        <p className="mb-3 px-3 text-xs font-semibold tracking-widest text-[#d6b36a]">
+          {t.navigation}
+        </p>
+
+        <div className="flex w-full min-w-0 flex-col gap-1 overflow-x-hidden pb-2 md:block md:space-y-1 md:overflow-visible md:pb-0">
+          {menu
+            .filter((item) => item.key !== "staff" || isAdmin)
+            .map((item) => {
+              const itemPath = `/${locale}${item.path}`;
+              const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+              const Icon = iconMap[item.key];
+
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => router.push(`/${locale}${item.path}`)}
+                  aria-current={active ? "page" : undefined}
+                  className={`group relative flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-[background-color,color,box-shadow,transform] duration-300 ease-out hover:-translate-y-0.5 hover:bg-white/10 motion-reduce:transform-none motion-reduce:transition-none ${
+                    active
+                      ? "bg-[#c49a45] font-semibold text-[#17243a] shadow-[0_4px_14px_rgba(196,154,69,0.22)] hover:bg-[#d0a64e]"
+                      : "text-slate-200 hover:text-white"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute left-0 top-1/2 hidden w-1 -translate-y-1/2 rounded-full bg-[#17243a] transition-[height,opacity] duration-300 ease-out md:block motion-reduce:transition-none ${
+                      active ? "h-6 opacity-80" : "h-0 opacity-0"
+                    }`}
+                  />
+                  <span className="flex w-5 items-center justify-center transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none">
+                    <Icon size={18} strokeWidth={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1 whitespace-normal break-words">{t[item.key]}</span>
+                </button>
+              );
+            })}
+        </div>
+      </nav>
+
+      <div className="border-t border-white/10 p-4">
+        {logoutError && (
+          <p role="alert" className="mb-3 rounded-lg bg-red-500/10 p-2 text-xs text-red-200">
+            {logoutError}
+          </p>
+        )}
+        <p className="text-xs text-slate-400">TKB Solutions © 2026</p>
+        <button
+  onClick={handleLogout}
+  disabled={loggingOut}
+  className="group mt-4 flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 transition-all duration-200 hover:border-[#c49a45]/50 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+>
+  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#c49a45]/15 text-[#d6b36a] transition-colors group-hover:bg-[#c49a45]/25">
+    {loggingOut ? (
+      <Loader2 size={19} className="animate-spin" />
+    ) : (
+      <LogOut size={19} strokeWidth={1.9} />
+    )}
+  </span>
+  <span className="flex-1 text-left">
+    <span className="block text-sm font-semibold text-white">
+      {loggingOut ? t.loggingOut : t.logout}
+    </span>
+    <span className="mt-0.5 block text-[11px] text-slate-400">
+      Sign out of your account
+    </span>
+  </span>
+  {!loggingOut && (
+    <ChevronRight size={17} className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-[#d6b36a]" />
+  )}
+</button>
+      </div>
+    </aside>
+  );
+}

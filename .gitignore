@@ -1,0 +1,94 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+/app/generated/prisma
+
+# Database backups
+/backups/
+
+# Audit artifacts
+/audit-reports/
+/*.log
+/.security-audit-production.json
+
+# Keep example environment template tracked
+!/.env.example
+
+# Temporary backups
+*.bak
+*.backup
+*.backup-*
+*.pre-*.bak
+/backup-*/
+
+# Audit artifacts
+/audit-reports/
+/security-audit-*.csv
+/security-audit-*.md
+/security-audit-*.txt
+/lint-report.json
+/lint-app-report.json
+/original-lint-report.txt
+
+# Temporary logs
+*.log
+/dashboard-page-review.txt
+/reports-page-review.txt
+
+# Build artifacts
+/tsconfig.tsbuildinfo
+
+# Archived audit project
+/tkb-ux-audit/
+
+# Generated audit reports
+/lint-report.json
+/lint-app-report.json
+/original-lint-report.txt
+
+# Temporary project logs
+/dashboard-server.log
+/next-start.log
+/server-debug.log
+
+# Temporary TypeScript build cache
+/tsconfig.tsbuildinfo

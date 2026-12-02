@@ -1,0 +1,189 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUserProfile } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+async function getAdmin() {
+  const user = await getCurrentUserProfile();
+
+  if (!user || user.role !== "ADMIN" || !user.isActive) {
+    return null;
+  }
+
+  return user;
+}
+
+export async function GET() {
+  try {
+    const user = await getAdmin();
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: "Admin access required." },
+        { status: 403 }
+      );
+    }
+
+    const settings = await prisma.businessSetting.findFirst();
+
+    return NextResponse.json({
+      success: true,
+      data: settings || {
+        businessName: "M/s Tapan Kumar Barua",
+        openingCashBalance: 0,
+        openingBankBalance: 0,
+      },
+    });
+  } catch (error) {
+    console.error("Settings GET error:", error);
+
+    return NextResponse.json(
+      { success: false, error: "Unable to load settings." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await getAdmin();
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: "Admin access required." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+
+    const businessName =
+      typeof body.businessName === "string"
+        ? body.businessName.trim()
+        : undefined;
+
+    const openingCashBalance = body.openingCashBalance;
+    const openingBankBalance = body.openingBankBalance;
+    const reason =
+      typeof body.reason === "string" ? body.reason.trim() : "";
+
+    if (
+      businessName !== undefined &&
+      (!businessName || businessName.length > 150)
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid business name." },
+        { status: 400 }
+      );
+    }
+
+    for (const value of [openingCashBalance, openingBankBalance]) {
+      if (
+        value !== undefined &&
+        (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Invalid opening balance." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (
+      (openingCashBalance !== undefined ||
+        openingBankBalance !== undefined) &&
+      reason.length < 5
+    ) {
+      return NextResponse.json(
+        { success: false, error: "A reason of at least 5 characters is required." },
+        { status: 400 }
+      );
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.businessSetting.findFirst();
+
+      if (
+        openingCashBalance !== undefined ||
+        openingBankBalance !== undefined
+      ) {
+        const closingExists = await tx.dailyClosing.count();
+
+        if (closingExists > 0) {
+          throw new Error("OPENING_BALANCE_LOCKED");
+        }
+      }
+
+      const oldData = existing
+        ? {
+            businessName: existing.businessName,
+            openingCashBalance: Number(existing.openingCashBalance),
+            openingBankBalance: Number(existing.openingBankBalance),
+          }
+        : null;
+
+      const settings = existing
+        ? await tx.businessSetting.update({
+            where: { id: existing.id },
+            data: {
+              ...(businessName !== undefined && { businessName }),
+              ...(openingCashBalance !== undefined && { openingCashBalance }),
+              ...(openingBankBalance !== undefined && { openingBankBalance }),
+            },
+          })
+        : await tx.businessSetting.create({
+            data: {
+              businessName:
+                businessName || "M/s Tapan Kumar Barua",
+              openingCashBalance: openingCashBalance ?? 0,
+              openingBankBalance: openingBankBalance ?? 0,
+            },
+          });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "UPDATE",
+          entity: "BusinessSetting",
+          entityId: settings.id,
+          oldData: oldData ?? undefined,
+          newData: {
+            businessName: settings.businessName,
+            openingCashBalance: Number(settings.openingCashBalance),
+            openingBankBalance: Number(settings.openingBankBalance),
+          },
+          description: reason || "Business settings updated",
+        },
+      });
+
+      return settings;
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: result,
+      message: "Settings updated successfully.",
+    });
+  } catch (error) {
+    console.error("Settings PATCH error:", error);
+
+    if (
+      error instanceof Error &&
+      error.message === "OPENING_BALANCE_LOCKED"
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Opening balances are locked after daily closing has started.",
+        },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json(
+      { success: false, error: "Unable to update settings." },
+      { status: 500 }
+    );
+  }
+}

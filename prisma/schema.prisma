@@ -1,0 +1,563 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGEMENT
+  SALES
+  STAFF
+}
+
+enum OwnerType {
+  BEPARI
+  PAIKAR
+}
+
+enum PaymentMethod {
+  CASH
+  CHEQUE
+  BANK_TRANSFER
+  MOBILE_BANKING
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  BOUNCED
+}
+
+enum PaikarAllocationType {
+  SALE
+  OPENING_BALANCE
+}
+
+enum InvoiceType {
+  FULL
+  PARTIAL
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+enum CashEntryType {
+  INCOME
+  EXPENSE
+}
+
+enum BankEntryType {
+  DEPOSIT
+  WITHDRAWAL
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  ARCHIVE
+  REOPEN
+  CLOSE
+  VOID
+}
+
+model UserProfile {
+  id                     String   @id @db.Uuid
+  name                   String
+  email                  String   @unique
+  role                   UserRole @default(STAFF)
+  isActive               Boolean  @default(true)
+  canPerformDailyClosing Boolean  @default(false)
+  canAddBankDeposit      Boolean  @default(false)
+  canAddBankWithdrawal   Boolean  @default(false)
+  canEditBankbook        Boolean  @default(false)
+  canDeleteBankbook      Boolean  @default(false)
+
+  canClearBankCheques   Boolean  @default(false)
+  canAddBeparis           Boolean  @default(false)
+  canEditBeparis          Boolean  @default(false)
+  canDeleteBeparis        Boolean  @default(false)
+  canAddPaikars           Boolean  @default(false)
+  canManageGoods          Boolean  @default(false)
+  canAddSales             Boolean  @default(false)
+  canEditSales            Boolean  @default(false)
+  canDeleteSales          Boolean  @default(false)
+  canCreateInvoices       Boolean  @default(false)
+  canRecordPaikarPayments Boolean  @default(false)
+  canRecordBepariPayments Boolean  @default(false)
+  canEditBepariPayments   Boolean  @default(false)
+  canDeleteBepariPayments Boolean  @default(false)
+  canEditPaikarPayments   Boolean  @default(false)
+  canDeletePaikarPayments Boolean  @default(false)
+  canAddCashIncome        Boolean  @default(false)
+  canAddCashExpense       Boolean  @default(false)
+  canEditCashbook         Boolean  @default(false)
+  canDeleteCashbook       Boolean  @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  salesCreated          Sale[]          @relation("SaleCreatedBy")
+  receiptsCreated       GoodsReceipt[]  @relation("ReceiptCreatedBy")
+  paikarPayments        PaikarPayment[] @relation("PaikarPaymentCreatedBy")
+  bepariPayments        BepariPayment[] @relation("BepariPaymentCreatedBy")
+  cashEntries           CashbookEntry[] @relation("CashEntryCreatedBy")
+  bankEntries           BankbookEntry[] @relation("BankEntryCreatedBy")
+  expensesCreated       Expense[]       @relation("ExpenseCreatedBy")
+  invoicesCreated       BepariInvoice[] @relation("InvoiceCreatedBy")
+  paikarInvoicesCreated PaikarInvoice[] @relation("PaikarInvoiceCreatedBy")
+  dailyClosings         DailyClosing[]  @relation("ClosingCreatedBy")
+  auditLogs             AuditLog[]
+}
+
+model Bepari {
+  id             String   @id @default(cuid())
+  name           String
+  phone          String?
+  address        String?
+  openingBalance Decimal  @default(0) @db.Decimal(14, 2)
+  notes          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  goodsReceipts GoodsReceipt[]
+  sales         Sale[]
+  invoices      BepariInvoice[]
+  payments      BepariPayment[]
+  bankAccounts  BankAccount[]
+}
+
+model Paikar {
+  id             String   @id @default(cuid())
+  name           String
+  shopName       String?
+  phone          String?
+  address        String?
+  openingBalance Decimal  @default(0) @db.Decimal(14, 2)
+  notes          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  goodsReceipts GoodsReceipt[]
+  sales         Sale[]
+  payments      PaikarPayment[]
+  invoices      PaikarInvoice[]
+  bankAccounts  BankAccount[]
+}
+
+model FishType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  goodsReceipts   GoodsReceipt[]
+  sales           Sale[]
+  commissionTiers CommissionTier[]
+}
+
+model CommissionTier {
+  id              String   @id @default(cuid())
+  fishTypeId      String?
+  minPrice        Decimal  @db.Decimal(14, 2)
+  maxPrice        Decimal? @db.Decimal(14, 2)
+  commissionPerKg Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  fishType FishType? @relation(fields: [fishTypeId], references: [id])
+
+  @@index([fishTypeId, minPrice])
+}
+
+model GoodsReceipt {
+  id              String    @id @default(cuid())
+  ownerType       OwnerType
+  bepariId        String?
+  paikarId        String?
+  fishTypeId      String
+  receivedAt      DateTime  @default(now())
+  sacksReceived   Int       @default(0)
+  cratesReceived  Int       @default(0)
+  basketsReceived Int       @default(0)
+  weightKg        Decimal?  @db.Decimal(14, 3)
+  notes           String?
+  createdById     String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  bepari    Bepari?       @relation(fields: [bepariId], references: [id])
+  paikar    Paikar?       @relation(fields: [paikarId], references: [id])
+  fishType  FishType      @relation(fields: [fishTypeId], references: [id])
+  createdBy UserProfile?  @relation("ReceiptCreatedBy", fields: [createdById], references: [id])
+  returns   GoodsReturn[]
+
+  @@index([receivedAt])
+  @@index([ownerType, bepariId, paikarId])
+}
+
+model GoodsReturn {
+  id              String   @id @default(cuid())
+  goodsReceiptId  String
+  returnedAt      DateTime @default(now())
+  sacksReturned   Int      @default(0)
+  cratesReturned  Int      @default(0)
+  basketsReturned Int      @default(0)
+  weightKg        Decimal? @db.Decimal(14, 3)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  goodsReceipt GoodsReceipt @relation(fields: [goodsReceiptId], references: [id])
+
+  @@index([goodsReceiptId])
+}
+
+model DailyTukka {
+  id        String    @id @default(cuid())
+  date      DateTime  @unique @db.Date
+  isClosed  Boolean   @default(false)
+  closedAt  DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  sales   Sale[]
+  closing DailyClosing?
+}
+
+model Sale {
+  id               String   @id @default(cuid())
+  dailyTukkaId     String
+  paikarId         String
+  bepariId         String
+  fishTypeId       String
+  saleDate         DateTime @default(now())
+  ratePerKg        Decimal? @db.Decimal(14, 2)
+  totalKg          Decimal  @default(0) @db.Decimal(14, 3)
+  totalBostaWeight Decimal  @default(0) @db.Decimal(14, 3)
+  totalBostaPrice  Decimal  @default(0) @db.Decimal(14, 2)
+  finalWeight      Decimal  @default(0) @db.Decimal(14, 3)
+  finalTotalAmount Decimal? @db.Decimal(14, 2)
+  grossAmount      Decimal? @db.Decimal(14, 2)
+  commissionPerKg  Decimal? @db.Decimal(14, 2)
+  commissionAmount Decimal? @db.Decimal(14, 2)
+  netPayable       Decimal? @db.Decimal(14, 2)
+  isComplete       Boolean  @default(false)
+  notes            String?
+  createdById      String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  dailyTukka         DailyTukka                @relation(fields: [dailyTukkaId], references: [id])
+  paikar             Paikar                    @relation(fields: [paikarId], references: [id])
+  bepari             Bepari                    @relation(fields: [bepariId], references: [id])
+  fishType           FishType                  @relation(fields: [fishTypeId], references: [id])
+  createdBy          UserProfile?              @relation("SaleCreatedBy", fields: [createdById], references: [id])
+  bags               SaleBag[]
+  invoiceItems       BepariInvoiceItem[]
+  paikarInvoiceItems PaikarInvoiceItem[]
+  paymentAllocations PaikarPaymentAllocation[]
+
+  @@index([saleDate])
+  @@index([paikarId])
+  @@index([bepariId])
+  @@index([fishTypeId])
+}
+
+model SaleBag {
+  id        String   @id @default(cuid())
+  saleId    String
+  bagNumber Int
+  weightKg  Decimal  @db.Decimal(14, 3)
+  createdAt DateTime @default(now())
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@unique([saleId, bagNumber])
+}
+
+model BepariInvoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  bepariId        String
+  invoiceType     InvoiceType
+  status          InvoiceStatus @default(ISSUED)
+  grossAmount     Decimal       @db.Decimal(14, 2)
+  commission      Decimal       @db.Decimal(14, 2)
+  porterageAmount Decimal       @default(0) @db.Decimal(14, 2)
+  rentAmount      Decimal       @default(0) @db.Decimal(14, 2)
+  marketAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  advanceAmount   Decimal       @default(0) @db.Decimal(14, 2)
+  donationAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  unpaidAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  netPayable      Decimal       @db.Decimal(14, 2)
+  issuedAt        DateTime      @default(now())
+  notes           String?
+  createdById     String?       @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  bepari    Bepari              @relation(fields: [bepariId], references: [id])
+  createdBy UserProfile?        @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  items     BepariInvoiceItem[]
+  payments  BepariPayment[]
+
+  @@index([bepariId, issuedAt])
+}
+
+model BepariInvoiceItem {
+  id        String  @id @default(cuid())
+  invoiceId String
+  saleId    String
+  amount    Decimal @db.Decimal(14, 2)
+
+  invoice BepariInvoice @relation(fields: [invoiceId], references: [id])
+  sale    Sale          @relation(fields: [saleId], references: [id])
+
+  @@unique([invoiceId, saleId])
+}
+
+model PaikarInvoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  paikarId      String
+  invoiceType   InvoiceType
+  status        InvoiceStatus @default(ISSUED)
+  totalAmount   Decimal       @db.Decimal(14, 2)
+  issuedAt      DateTime      @default(now())
+  notes         String?
+  createdById   String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  paikar    Paikar              @relation(fields: [paikarId], references: [id])
+  createdBy UserProfile?        @relation("PaikarInvoiceCreatedBy", fields: [createdById], references: [id])
+  items     PaikarInvoiceItem[]
+
+  @@index([paikarId, issuedAt])
+}
+
+model PaikarInvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  saleId      String   @unique
+  fishName    String
+  grossWeight Decimal  @db.Decimal(14, 3)
+  bostaWeight Decimal  @db.Decimal(14, 3)
+  netWeight   Decimal  @db.Decimal(14, 3)
+  ratePerKg   Decimal  @db.Decimal(14, 2)
+  totalAmount Decimal  @db.Decimal(14, 2)
+  saleDate    DateTime
+
+  invoice PaikarInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  sale    Sale          @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+}
+
+model BepariPayment {
+  id          String        @id @default(cuid())
+  bepariId    String
+  invoiceId   String?
+  amount      Decimal       @db.Decimal(14, 2)
+  method      PaymentMethod @default(CASH)
+  status      PaymentStatus @default(PAID)
+  paymentDate DateTime      @default(now())
+  reference   String?
+  notes       String?
+  createdById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  bepari    Bepari         @relation(fields: [bepariId], references: [id])
+  invoice   BepariInvoice? @relation(fields: [invoiceId], references: [id])
+  createdBy UserProfile?   @relation("BepariPaymentCreatedBy", fields: [createdById], references: [id])
+
+  @@index([bepariId, paymentDate])
+}
+
+model PaikarPayment {
+  id            String        @id @default(cuid())
+  paikarId      String
+  amount        Decimal       @db.Decimal(14, 2)
+  method        PaymentMethod @default(CASH)
+  status        PaymentStatus @default(PAID)
+  paymentDate   DateTime      @default(now())
+  receiptNumber String?       @unique
+  reference     String?
+  notes         String?
+  createdById   String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  paikar      Paikar                    @relation(fields: [paikarId], references: [id])
+  createdBy   UserProfile?              @relation("PaikarPaymentCreatedBy", fields: [createdById], references: [id])
+  allocations PaikarPaymentAllocation[]
+
+  @@index([paikarId, paymentDate])
+}
+
+model PaikarPaymentAllocation {
+  id             String               @id @default(cuid())
+  paymentId      String
+  saleId         String?
+  allocationType PaikarAllocationType
+  amount         Decimal              @db.Decimal(14, 2)
+  createdAt      DateTime             @default(now())
+
+  payment PaikarPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  sale    Sale?         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([saleId])
+}
+
+model CashbookEntry {
+  id              String        @id @default(cuid())
+  entryDate       DateTime      @default(now())
+  entryType       CashEntryType
+  amount          Decimal       @db.Decimal(14, 2)
+  method          PaymentMethod @default(CASH)
+  description     String
+  reference       String?
+  transferGroupId String?
+  createdById     String?       @db.Uuid
+  createdAt       DateTime      @default(now())
+
+  createdBy UserProfile? @relation("CashEntryCreatedBy", fields: [createdById], references: [id])
+
+  @@index([entryDate])
+  @@index([transferGroupId])
+}
+
+
+model BankAccount {
+  id            String   @id @default(cuid())
+  accountName   String
+  accountNumber String
+  bankName      String
+  branchName    String
+  bepariId      String?
+  paikarId      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bepari Bepari? @relation(fields: [bepariId], references: [id], onDelete: Restrict)
+  paikar Paikar? @relation(fields: [paikarId], references: [id], onDelete: Restrict)
+
+  @@index([bepariId])
+  @@index([paikarId])
+  @@index([accountNumber])
+}
+model BankbookEntry {
+  id              String        @id @default(cuid())
+  entryDate       DateTime      @default(now())
+  entryType       BankEntryType
+  amount          Decimal       @db.Decimal(14, 2)
+  description     String
+  reference       String?
+  transferGroupId String?
+  isCleared       Boolean       @default(false)
+  createdById     String?       @db.Uuid
+  createdAt       DateTime      @default(now())
+
+  createdBy UserProfile? @relation("BankEntryCreatedBy", fields: [createdById], references: [id])
+
+  @@index([entryDate])
+  @@index([transferGroupId])
+}
+
+model ExpenseCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  expenses Expense[]
+}
+
+model Expense {
+  id          String        @id @default(cuid())
+  categoryId  String
+  amount      Decimal       @db.Decimal(14, 2)
+  expenseDate DateTime      @default(now())
+  description String
+  method      PaymentMethod @default(CASH)
+  reference   String?
+  createdById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+
+  category  ExpenseCategory @relation(fields: [categoryId], references: [id])
+  createdBy UserProfile?    @relation("ExpenseCreatedBy", fields: [createdById], references: [id])
+
+  @@index([expenseDate])
+}
+
+model DailyClosing {
+  id           String   @id @default(cuid())
+  date         DateTime @unique @db.Date
+  cashBalance  Decimal  @db.Decimal(14, 2)
+  totalIncome  Decimal  @db.Decimal(14, 2)
+  totalExpense Decimal  @db.Decimal(14, 2)
+  notes        String?
+  closedById   String?  @db.Uuid
+  closedAt     DateTime @default(now())
+
+  dailyTukka DailyTukka   @relation(fields: [date], references: [date])
+  closedBy   UserProfile? @relation("ClosingCreatedBy", fields: [closedById], references: [id])
+}
+
+model BusinessSetting {
+  id                 String   @id @default(cuid())
+  openingCashBalance Decimal  @default(0) @db.Decimal(14, 2)
+  openingBankBalance Decimal  @default(0) @db.Decimal(14, 2)
+  businessName       String   @default("M/s Tapan Kumar Barua")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  userId      String?     @db.Uuid
+  action      AuditAction
+  entity      String
+  entityId    String
+  oldData     Json?
+  newData     Json?
+  description String?
+  createdAt   DateTime    @default(now())
+
+  user UserProfile? @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  keyHash     String    @unique
+  keyPrefix   String
+  scopes      String[]  @default(["analytics:read"])
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now())
+
+  createdBy UserProfile @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([createdById])
+  @@index([revokedAt])
+}

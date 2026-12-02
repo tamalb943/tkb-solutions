@@ -1,0 +1,15 @@
+-- AlterTable
+ALTER TABLE "UserProfile" ADD COLUMN     "canAddBeparis" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canAddCashExpense" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canAddCashIncome" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canAddPaikars" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canAddSales" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canCreateInvoices" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canDeleteBeparis" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canDeleteCashbook" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canEditBeparis" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canEditCashbook" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canEditSales" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canManageGoods" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canRecordBepariPayments" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "canRecordPaikarPayments" BOOLEAN NOT NULL DEFAULT false;
