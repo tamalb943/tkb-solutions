@@ -114,6 +114,7 @@ model UserProfile {
   invoicesCreated       BepariInvoice[] @relation("InvoiceCreatedBy")
   paikarInvoicesCreated PaikarInvoice[] @relation("PaikarInvoiceCreatedBy")
   dailyClosings         DailyClosing[]  @relation("ClosingCreatedBy")
+  apiKeysCreated        ApiKey[]
   auditLogs             AuditLog[]
 }
 
