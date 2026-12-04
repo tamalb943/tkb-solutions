@@ -8,6 +8,11 @@ const handleI18nRouting = createMiddleware(routing);
 export async function proxy(request: NextRequest) {
   const response = handleI18nRouting(request);
 
+  const pathname = request.nextUrl.pathname;
+  if (/^\/(?:en|bn)\/api(?:\/|$)/.test(pathname)) {
+    return response;
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

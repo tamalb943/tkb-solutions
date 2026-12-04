@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+﻿import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 
 export async function getCurrentUserProfile() {
@@ -28,12 +28,9 @@ export async function getCurrentUserProfile() {
 
   const profileFinished = performance.now();
 
-  console.info("[PERF] auth", {
-    clientMs: Math.round(clientReady - started),
-    supabaseAuthMs: Math.round(authFinished - clientReady),
-    profileQueryMs: Math.round(profileFinished - authFinished),
-    totalMs: Math.round(profileFinished - started),
-  });
+  console.info(
+    `[PERF] auth clientMs=${Math.round(clientReady - started)}ms supabaseAuthMs=${Math.round(authFinished - clientReady)}ms profileQueryMs=${Math.round(profileFinished - authFinished)}ms totalMs=${Math.round(profileFinished - started)}ms`
+  );
 
   if (!profile || !profile.isActive) {
     return null;

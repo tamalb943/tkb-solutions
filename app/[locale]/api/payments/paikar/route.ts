@@ -257,15 +257,45 @@ export async function DELETE(request: NextRequest) {
       const key=bdDateKey(old.paymentDate); const day=await tx.dailyTukka.findUnique({where:{date:new Date(`${key}T00:00:00.000Z`)},select:{isClosed:true}});
       if(day?.isClosed) throw new Error("DAY_CLOSED");
       const receipt=old.receiptNumber; if(!receipt) throw new Error("MISSING_RECEIPT");
-      const description=`Payment received from ${old.paikar.name} - ${receipt}`;
-      if(old.method==="CASH"){
-        const rows=await tx.cashbookEntry.findMany({where:{reference:receipt,entryType:"INCOME",description}});
-        const other=await tx.bankbookEntry.findMany({where:{reference:receipt,entryType:"DEPOSIT",description}});
-        if(rows.length!==1||other.length) throw new Error("LEDGER_MISMATCH"); await tx.cashbookEntry.delete({where:{id:rows[0].id}});
-      }else{
-        const rows=await tx.bankbookEntry.findMany({where:{reference:receipt,entryType:"DEPOSIT",description}});
-        const other=await tx.cashbookEntry.findMany({where:{reference:receipt,entryType:"INCOME",description}});
-        if(rows.length!==1||other.length) throw new Error("LEDGER_MISMATCH"); await tx.bankbookEntry.delete({where:{id:rows[0].id}});
+      const cashRows = await tx.cashbookEntry.findMany({
+        where: { reference: receipt, entryType: "INCOME" }
+      });
+
+      const bankRows = await tx.bankbookEntry.findMany({
+        where: { reference: receipt, entryType: "DEPOSIT" }
+      });
+
+      if (old.method === "CASH") {
+        if (cashRows.length !== 1 || bankRows.length !== 0) {
+          throw new Error("LEDGER_MISMATCH");
+        }
+
+        const ledger = cashRows[0];
+
+        if (
+          ledger.method !== "CASH" ||
+          ledger.amount.toString() !== old.amount.toString() ||
+          bdDateKey(ledger.entryDate) !== key
+        ) {
+          throw new Error("LEDGER_MISMATCH");
+        }
+
+        await tx.cashbookEntry.delete({ where: { id: ledger.id } });
+      } else {
+        if (bankRows.length !== 1 || cashRows.length !== 0) {
+          throw new Error("LEDGER_MISMATCH");
+        }
+
+        const ledger = bankRows[0];
+
+        if (
+          ledger.amount.toString() !== old.amount.toString() ||
+          bdDateKey(ledger.entryDate) !== key
+        ) {
+          throw new Error("LEDGER_MISMATCH");
+        }
+
+        await tx.bankbookEntry.delete({ where: { id: ledger.id } });
       }
       await tx.paikarPayment.delete({where:{id}});
       await tx.auditLog.create({data:{userId:auth.user!.id,action:"DELETE",entity:"PaikarPayment",entityId:id,oldData:{amount:String(old.amount),method:old.method,paymentDate:old.paymentDate.toISOString(),receiptNumber:receipt},description:"Paikar payment deleted."}});

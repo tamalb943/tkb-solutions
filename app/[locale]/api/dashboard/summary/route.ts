@@ -6,6 +6,15 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    const measureQuery = async <T,>(name: string, query: Promise<T>): Promise<T> => {
+      const started = performance.now();
+      try {
+        return await query;
+      } finally {
+        console.info(`[PERF] dashboard-query ${name}: ${Math.round(performance.now() - started)}ms`);
+      }
+    };
+
     const requestStarted = performance.now();
     const user = await getCurrentUserProfile();
     const authFinished = performance.now();
@@ -27,14 +36,14 @@ export async function GET() {
 
       const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
-      const operationalSales = await prisma.sale.aggregate({
+      const operationalSales = await measureQuery("todaySales", prisma.sale.aggregate({
         where: {
           saleDate: { gte: startOfDay, lt: endOfDay },
           isComplete: true,
         },
         _sum: { totalKg: true },
         _count: { id: true },
-      });
+      }));
 
       return NextResponse.json({
         success: true,
@@ -78,49 +87,49 @@ export async function GET() {
       cashTotals,
       businessSettings,
     ] = await Promise.all([
-      prisma.sale.aggregate({
+      measureQuery("todaySales", prisma.sale.aggregate({
         where: {
           saleDate: { gte: startOfDay, lt: endOfDay },
           isComplete: true,
         },
         _sum: { grossAmount: true, totalKg: true },
         _count: { id: true },
-      }),
+      })),
 
-      prisma.sale.aggregate({
+      measureQuery("bepariSales", prisma.sale.aggregate({
         where: { isComplete: true },
         _sum: {
           grossAmount: true,
           commissionAmount: true,
         },
-      }),
+      })),
 
-      prisma.bepari.aggregate({
+      measureQuery("bepariBalances", prisma.bepari.aggregate({
         _sum: { openingBalance: true },
-      }),
+      })),
 
-      prisma.bepariPayment.aggregate({
+      measureQuery("bepariPayments", prisma.bepariPayment.aggregate({
         where: { status: "PAID" },
         _sum: { amount: true },
-      }),
+      })),
 
 
-      prisma.paikarPayment.aggregate({
+      measureQuery("paikarPayments", prisma.paikarPayment.aggregate({
         where: { status: "PAID" },
         _sum: { amount: true },
-      }),
+      })),
 
-      prisma.paikar.aggregate({
+      measureQuery("paikarBalances", prisma.paikar.aggregate({
         _sum: { openingBalance: true },
-      }),
+      })),
 
-      prisma.cashbookEntry.groupBy({
+      measureQuery("cashTotals", prisma.cashbookEntry.groupBy({
         by: ["entryType"],
         where: { entryType: { in: ["INCOME", "EXPENSE"] } },
         _sum: { amount: true },
-      }),
+      })),
 
-      prisma.businessSetting.findFirst(),
+      measureQuery("businessSettings", prisma.businessSetting.findFirst()),
     ]);
     console.info("[PERF] dashboard-summary databaseMs:", Math.round(performance.now() - databaseStarted));
 
