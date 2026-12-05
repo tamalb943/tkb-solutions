@@ -108,7 +108,7 @@ export default function PaikarLedgerPage() {
     const amount = Number(openingInput);
 
     if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999.99 ||
-        Math.round(amount * 100) !== Math.round(amount) * 100) {
+        Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) {
       setSaveError("Enter a valid amount with up to 2 decimal places.");
       return;
     }

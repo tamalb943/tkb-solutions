@@ -81,7 +81,7 @@ export async function PATCH(request: NextRequest) {
     for (const value of [openingCashBalance, openingBankBalance]) {
       if (
         value !== undefined &&
-        (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+        (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 999999999999.99 || Math.abs(value * 100 - Math.round(value * 100)) > 1e-7)
       ) {
         return NextResponse.json(
           { success: false, error: "Invalid opening balance." },

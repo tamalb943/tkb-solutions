@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, context: Context) {
         !Number.isFinite(balance) ||
         balance < 0 ||
         balance > 999999999999.99 ||
-        Math.round(balance * 100) !== Math.round(balance) * 100
+        Math.abs(balance * 100 - Math.round(balance * 100)) > 1e-7
       ) {
         return NextResponse.json(
           { error: "Enter a valid non-negative amount with up to 2 decimal places." },

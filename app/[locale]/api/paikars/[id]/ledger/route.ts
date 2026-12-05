@@ -124,7 +124,7 @@ export async function PATCH(
       !Number.isFinite(amount) ||
       amount < 0 ||
       amount > 999999999999.99 ||
-      Math.round(amount * 100) !== Math.round(amount) * 100
+      Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7
     ) {
       return NextResponse.json(
         { error: "Enter a valid non-negative amount with up to 2 decimal places." },

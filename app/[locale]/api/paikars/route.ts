@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
       !Number.isFinite(openingBalance) ||
       openingBalance < 0 ||
       openingBalance > 999999999999.99 ||
-      Math.round(openingBalance * 100) !== Math.round(openingBalance) * 100
+      Math.abs(openingBalance * 100 - Math.round(openingBalance * 100)) > 1e-7
     ) {
       return NextResponse.json(
         { error: "Opening balance must be a valid non-negative amount with up to 2 decimal places." },
