@@ -33,27 +33,27 @@ function getLegacyRegularCommission(rate: number): number {
 // New regular-fish chart.
 function getNewRegularCommission(rate: number): number {
   const tiers: [number, number][] = [
-    [50, 6],
-    [99, 9],
-    [199, 13],
-    [299, 16],
-    [399, 19],
-    [499, 21],
-    [599, 23],
-    [699, 25],
-    [799, 26],
-    [899, 28],
-    [999, 30],
-    [1099, 33],
-    [1199, 36],
-    [1299, 39],
+    [35, 6],
+    [100, 10],
+    [200, 13],
+    [300, 16],
+    [400, 19],
+    [500, 21],
+    [600, 23],
+    [700, 25],
+    [800, 26],
+    [900, 28],
+    [1000, 30],
+    [1100, 33],
+    [1200, 36],
+    [1300, 39],
   ];
 
   const tier = tiers.find(([maximum]) => rate <= maximum);
 
   if (tier) return tier[1];
 
-  return 39 + Math.ceil((rate - 1299) / 100) * 3;
+  return 39 + Math.ceil((rate - 1300) / 100) * 3;
 }
 
 export function getCommissionFallback(
