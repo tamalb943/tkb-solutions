@@ -415,7 +415,7 @@ export default function InvoicesPage() {
                   <td className="p-3 whitespace-nowrap">{dateLabel(sale.saleDate, locale)}</td>
                   <td className="p-3">{sale.fishType.name}</td>
                   <td className="p-3">{sale.paikar.name}</td>
-                  <td className="p-3 text-right">{Number(sale.totalKg).toLocaleString(locale === "bn" ? "bn-BD" : "en-IN")}</td>
+                  <td className="p-3 text-right">{Number(sale.finalWeight).toLocaleString(locale === "bn" ? "bn-BD" : "en-IN")}</td>
                   <td className="p-3 text-right">{money(sale.grossAmount, locale)}</td>
                   <td className="p-3 text-right">{money(sale.commissionAmount, locale)}</td>
                   <td className="p-3 text-right font-medium">{money(sale.netPayable, locale)}</td>
