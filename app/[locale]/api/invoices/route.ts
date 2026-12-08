@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
       if (eligible.length === 0) throw new Error("NO_ELIGIBLE_SALES");
 
       const grossAmount = Math.round(
-        eligible.reduce((sum, sale) => sum + Number(sale.grossAmount), 0) * 100
+        eligible.reduce((sum, sale) => sum + Number(sale.grossAmount) + Number(sale.totalBostaPrice ?? 0), 0) * 100
       ) / 100;
 
       const commission = Math.round(
@@ -202,7 +202,7 @@ export async function POST(request: NextRequest) {
       ) / 100;
 
       const totalKg = eligible.reduce(
-        (sum, sale) => sum + Number(sale.totalKg), 0
+        (sum, sale) => sum + Number(sale.finalWeight), 0
       );
 
       const porterageAmount = Math.round(totalKg * PORTERAGE_RATE * 100) / 100;

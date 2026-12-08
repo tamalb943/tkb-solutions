@@ -9,6 +9,8 @@ type Sale = {
   id: string;
   saleDate: string;
   totalKg: number | string;
+  finalWeight: number | string;
+  totalBostaPrice: number | string;
   grossAmount: number | string;
   commissionAmount: number | string;
   netPayable: number | string;
@@ -165,9 +167,9 @@ export default function InvoicesPage() {
 
     return chosen.reduce(
       (acc, sale) => ({
-        gross: acc.gross + Number(sale.grossAmount || 0),
+        gross: acc.gross + Number(sale.grossAmount || 0) + Number(sale.totalBostaPrice || 0),
         commission: acc.commission + Number(sale.commissionAmount || 0),
-        kg: acc.kg + Number(sale.totalKg || 0),
+        kg: acc.kg + Number(sale.finalWeight || 0),
       }),
       { gross: 0, commission: 0, kg: 0 }
     );
