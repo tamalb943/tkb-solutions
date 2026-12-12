@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
+import SearchableSelect from "@/components/ui/searchable-select";
 
 type Paikar = { id: string; name: string; shopName?: string | null; phone?: string | null; address?: string | null };
 type Sale = {
@@ -22,7 +23,7 @@ type Invoice = {
 
 const toBanglaNumber = (value: number | string) => String(value).replace(/\d/g, (digit) => "০১২৩৪৫৬৭৮৯"[Number(digit)]);
 const money = (v: number | string) => `৳ ${toBanglaNumber(Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}`;
-const qty = (v: number | string) => toBanglaNumber(Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
+const qty = (v: number | string) => toBanglaNumber(Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
 const dateText = (value: string) => {
   const date = new Date(value);
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -88,28 +89,32 @@ export default function PaikarInvoicesPage() {
   const [message, setMessage] = useState("");
   const [active, setActive] = useState<Invoice | null>(null);
   const [canManageInvoices, setCanManageInvoices] = useState(false);
+  const [canCreateInvoices, setCanCreateInvoices] = useState(false);
+  const [showingTrash, setShowingTrash] = useState(false);
+  const [restoringInvoiceId, setRestoringInvoiceId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
     setCanManageInvoices(false);
+    setCanCreateInvoices(false);
     try {
       const q = new URLSearchParams();
       if (paikarId) q.set("paikarId", paikarId);
       if (from) q.set("from", from);
       if (to) q.set("to", to);
+      if (showingTrash) q.set("trash", "1");
       const res = await fetch(`/${locale}/api/paikar-invoices?${q.toString()}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not load invoices");
-      setCanManageInvoices(
-        res.headers.get("X-Can-Manage-Invoices") === "true"
-      );
+      setCanManageInvoices(res.headers.get("X-Can-Manage-Invoices") === "true");
+      setCanCreateInvoices(res.headers.get("X-Can-Create-Invoices") === "true");
       setPaikars(data.paikars || []);
       setSales(data.eligibleSales || []);
       setInvoices(data.invoices || []);
       setSelected([]);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load data"); }
     finally { setLoading(false); }
-  }, [locale, paikarId, from, to]);
+  }, [locale, paikarId, from, to, showingTrash]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -119,6 +124,7 @@ export default function PaikarInvoicesPage() {
   const total = useMemo(() => chosen.reduce((sum, s) => sum + Number(s.finalTotalAmount || 0), 0), [chosen]);
 
   const create = async () => {
+    if (!canCreateInvoices) return;
     if (!paikarId) return setError(bn ? "প্রথমে পাইকার নির্বাচন করুন" : "Select a Paikar first");
     if (invoiceType === "PARTIAL" && selected.length === 0) return setError(bn ? "কমপক্ষে একটি বিক্রি নির্বাচন করুন" : "Select at least one sale");
     setCreating(true); setError(""); setMessage("");
@@ -138,8 +144,8 @@ export default function PaikarInvoicesPage() {
   const deleteInvoice = async (inv: Invoice) => {
     const confirmed = window.confirm(
       bn
-        ? `আপনি কি ${inv.invoiceNumber} ইনভয়েসটি মুছে ফেলতে চান? মূল Tukka বিক্রির রেকর্ড মুছবে না।`
-        : `Delete invoice ${inv.invoiceNumber}? The original Tukka sale records will not be deleted.`
+        ? `আপনি কি ${inv.invoiceNumber} ইনভয়েসটি ট্র্যাশে পাঠাতে চান? পরে পুনরুদ্ধার করা যাবে। মূল Tukka বিক্রির রেকর্ড অক্ষত থাকবে।`
+        : `Move invoice ${inv.invoiceNumber} to Trash? You can restore it later. Original Tukka sale records will remain unchanged.`
     );
     if (!confirmed) return;
 
@@ -163,6 +169,25 @@ export default function PaikarInvoicesPage() {
       setError(e instanceof Error ? e.message : "Invoice deletion failed");
     }
   };
+  const restoreInvoice = async (inv: Invoice) => {
+    setRestoringInvoiceId(inv.id);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch(`/${locale}/api/paikar-invoices?id=${encodeURIComponent(inv.id)}`, {
+        method: "PATCH",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Invoice restore failed");
+      setMessage(bn ? `ইনভয়েস পুনরুদ্ধার হয়েছে: ${data.invoiceNumber}` : `Invoice restored: ${data.invoiceNumber}`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Invoice restore failed");
+    } finally {
+      setRestoringInvoiceId(null);
+    }
+  };
+
   const toggle = (id: string) => setSelected(old => old.includes(id) ? old.filter(x => x !== id) : [...old, id]);
 
   return (
@@ -197,10 +222,14 @@ export default function PaikarInvoicesPage() {
         <h2 className="mb-4 text-lg font-semibold text-slate-800">{bn ? "নতুন ইনভয়েস তৈরি" : "Create New Invoice"}</h2>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-sm font-medium text-slate-700">{bn ? "পাইকার নির্বাচন" : "Select Paikar"}
-            <select className="w-full rounded-lg border border-slate-300 p-2.5" value={paikarId} onChange={e => setPaikarId(e.target.value)}>
-              <option value="">{bn ? "পাইকার নির্বাচন করুন" : "Choose a Paikar"}</option>
-              {paikars.map(p => <option key={p.id} value={p.id}>{p.name}{p.shopName ? ` — ${p.shopName}` : ""}</option>)}
-            </select>
+            <SearchableSelect
+              value={paikarId}
+              onChange={setPaikarId}
+              options={[{ value: "", label: bn ? "পাইকার নির্বাচন করুন" : "Choose a Paikar" }, ...paikars.map((p) => ({ value: p.id, label: `${p.name}${p.shopName ? ` — ${p.shopName}` : ""}` }))]}
+              placeholder={bn ? "পাইকার নির্বাচন করুন" : "Choose a Paikar"}
+              searchPlaceholder={bn ? "পাইকারের নাম লিখে খুঁজুন..." : "Type Paikar name to search..."}
+              emptyMessage={bn ? "কোনো পাইকার পাওয়া যায়নি" : "No Paikar found"}
+            />
           </label>
           <label className="space-y-1 text-sm font-medium text-slate-700">{bn ? "ইনভয়েসের ধরন" : "Invoice Type"}
             <select className="w-full rounded-lg border border-slate-300 p-2.5" value={invoiceType} onChange={e => setInvoiceType(e.target.value as "FULL" | "PARTIAL")}>
@@ -246,7 +275,7 @@ export default function PaikarInvoicesPage() {
             <input className="ml-2 rounded-lg border border-slate-300 p-2" value={notes} onChange={e => setNotes(e.target.value)} />
           </label>
           <div className="flex items-center gap-4">
-            <div className="text-right"><div className="text-xs text-slate-500">{bn ? "সর্বমোট" : "Grand Total"}</div><div className="text-xl font-bold text-slate-900">{money(total)}</div></div>  {canManageInvoices && (
+            <div className="text-right"><div className="text-xs text-slate-500">{bn ? "সর্বমোট" : "Grand Total"}</div><div className="text-xl font-bold text-slate-900">{money(total)}</div></div>  {canCreateInvoices && (
     <button disabled={creating || loading || !sales.length} onClick={create} className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{creating ? (bn ? "তৈরি হচ্ছে..." : "Creating...") : (bn ? "ইনভয়েস তৈরি করুন" : "Create Invoice")}</button>
   )}
           </div>
@@ -254,14 +283,25 @@ export default function PaikarInvoicesPage() {
       </section>
 
       <section className="no-print rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-lg font-semibold text-slate-800">{bn ? "ইনভয়েসের ইতিহাস" : "Invoice History"}</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-slate-800">{showingTrash ? (bn ? "ট্র্যাশ" : "Trash") : (bn ? "ইনভয়েসের ইতিহাস" : "Invoice History")}</h2>
+          <button
+            type="button"
+            onClick={() => setShowingTrash((current) => !current)}
+            className="rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-800 hover:bg-blue-100"
+          >
+            {showingTrash ? (bn ? "ইনভয়েসের ইতিহাসে ফিরুন" : "Back to Invoice History") : (bn ? "ট্র্যাশ" : "Trash")}
+          </button>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-sm">
             <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="p-3">{bn ? "ইনভয়েস নম্বর" : "Invoice Number"}</th><th className="p-3">{bn ? "পাইকার" : "Paikar"}</th><th className="p-3">{bn ? "তারিখ" : "Date"}</th><th className="p-3 text-right">{bn ? "মোট টাকা" : "Total"}</th><th className="p-3">{bn ? "অ্যাকশন" : "Action"}</th></tr></thead>
-            <tbody>{invoices.map(inv => <tr key={inv.id} className="border-t border-slate-100"><td className="p-3 font-medium">{inv.invoiceNumber}</td><td className="p-3">{inv.paikar.name}</td><td className="p-3">{dateText(inv.issuedAt)}</td><td className="p-3 text-right font-semibold">{money(inv.totalAmount)}</td><td className="p-3"><button onClick={() => setActive(inv)} className="rounded-md border px-3 py-1.5 hover:bg-slate-50">{bn ? "দেখুন / প্রিন্ট" : "View / Print"}</button>{canManageInvoices && (
-<button onClick={() => deleteInvoice(inv)} className="ml-2 rounded-md border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50">{bn ? "মুছে ফেলুন" : "Delete"}</button>
-)}</td></tr>)}
-            {!invoices.length && <tr><td colSpan={5} className="p-5 text-center text-slate-500">{bn ? "এখনো কোনো ইনভয়েস তৈরি হয়নি" : "No invoices created yet"}</td></tr>}</tbody>
+            <tbody>{invoices.map(inv => <tr key={inv.id} className="border-t border-slate-100"><td className="p-3 font-medium">{inv.invoiceNumber}</td><td className="p-3">{inv.paikar.name}</td><td className="p-3">{dateText(inv.issuedAt)}</td><td className="p-3 text-right font-semibold">{money(inv.totalAmount)}</td><td className="p-3"><button onClick={() => setActive(inv)} className="rounded-md border px-3 py-1.5 hover:bg-slate-50">{bn ? "দেখুন / প্রিন্ট" : "View / Print"}</button>{canManageInvoices && (showingTrash ? (
+<button disabled={restoringInvoiceId === inv.id} onClick={() => restoreInvoice(inv)} className="ml-2 rounded-md border border-emerald-300 px-3 py-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{restoringInvoiceId === inv.id ? (bn ? "পুনরুদ্ধার হচ্ছে..." : "Restoring...") : (bn ? "পুনরুদ্ধার" : "Restore")}</button>
+) : (
+<button onClick={() => deleteInvoice(inv)} className="ml-2 rounded-md border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50">{bn ? "ট্র্যাশে পাঠান" : "Move to Trash"}</button>
+))}</td></tr>)}
+            {!invoices.length && <tr><td colSpan={5} className="p-5 text-center text-slate-500">{showingTrash ? (bn ? "ট্র্যাশে কোনো ইনভয়েস নেই" : "Trash is empty") : (bn ? "এখনো কোনো ইনভয়েস তৈরি হয়নি" : "No invoices created yet")}</td></tr>}</tbody>
           </table>
         </div>
       </section>

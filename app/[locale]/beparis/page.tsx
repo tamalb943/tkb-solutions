@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
@@ -105,26 +105,49 @@ export default function BepariPage() {
 
   const [form, setForm] = useState(emptyForm);
 
+  const beparisRequestRef = useRef<AbortController | null>(null);
+
   const loadBeparis = useCallback(async () => {
+    beparisRequestRef.current?.abort();
+
+    const controller = new AbortController();
+    beparisRequestRef.current = controller;
+
     setLoading(true);
+
     try {
       const response = await fetch(
-        `/${locale}/api/beparis?search=${encodeURIComponent(search)}`
+        `/${locale}/api/beparis?search=${encodeURIComponent(search)}`,
+        { signal: controller.signal }
       );
+
       if (!response.ok) throw new Error();
+
       const data = await response.json();
+
+      if (controller.signal.aborted) return;
+
       setBeparis(Array.isArray(data) ? data : data.beparis || []);
       setUserRole(data.userRole || null);
     } catch {
-      setError(t.error);
+      if (!controller.signal.aborted) {
+        setError(t.error);
+      }
     } finally {
-      setLoading(false);
+      if (beparisRequestRef.current === controller) {
+        beparisRequestRef.current = null;
+        setLoading(false);
+      }
     }
   }, [locale, search, t.error]);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadBeparis(), 300);
-    return () => clearTimeout(timer);
+
+    return () => {
+      clearTimeout(timer);
+      beparisRequestRef.current?.abort();
+    };
   }, [loadBeparis]);
 
   function startEdit(item: Bepari) {

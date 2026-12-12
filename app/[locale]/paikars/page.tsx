@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
 import { Pencil, Power, Trash2, Search } from "lucide-react";
@@ -73,35 +73,54 @@ export default function PaikarsPage() {
     deleteConfirm: "আপনি কি এই পাইকারকে স্থায়ীভাবে মুছে ফেলতে চান? এই কাজ আর ফিরিয়ে আনা যাবে না।",
     deleteFailed: "পাইকার মুছে ফেলা যায়নি",  };
 
+  const paikarsRequestRef = useRef<AbortController | null>(null);
+
   const loadPaikars = useCallback(async () => {
+    paikarsRequestRef.current?.abort();
+
+    const controller = new AbortController();
+    paikarsRequestRef.current = controller;
+
     setLoading(true);
     setError("");
 
     try {
       const response = await fetch(
-        `/${locale}/api/paikars?search=${encodeURIComponent(search)}`
+        `/${locale}/api/paikars?search=${encodeURIComponent(search)}`,
+        { signal: controller.signal }
       );
 
       if (!response.ok) throw new Error(t.loadError);
 
       const data = await response.json();
+
+      if (controller.signal.aborted) return;
+
       setPaikars(Array.isArray(data) ? data : data.paikars ?? []);
       setIsAdmin(data.userRole === "ADMIN");
       setUserRole(data.userRole || null);
       setCanAddPaikars(data.permissions?.canAddPaikars === true);
     } catch {
-      setError(t.loadError);
+      if (!controller.signal.aborted) {
+        setError(t.loadError);
+      }
     } finally {
-      setLoading(false);
+      if (paikarsRequestRef.current === controller) {
+        paikarsRequestRef.current = null;
+        setLoading(false);
+      }
     }
   }, [locale, search, t.loadError]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadPaikars();
+      void loadPaikars();
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      paikarsRequestRef.current?.abort();
+    };
   }, [loadPaikars]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {

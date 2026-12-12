@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
+import SearchableSelect from "@/components/ui/searchable-select";
 
 type Bepari = { id: string; name: string; phone?: string | null };
 type Sale = {
@@ -77,6 +78,9 @@ export default function InvoicesPage() {
   const [success, setSuccess] = useState("");
   const [activeInvoice, setActiveInvoice] = useState<Invoice | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(null);
+  const [restoringInvoiceId, setRestoringInvoiceId] = useState<string | null>(null);
+  const [showingTrash, setShowingTrash] = useState(false);
+  const [canCreateInvoices, setCanCreateInvoices] = useState(false);
   const [accessChecked, setAccessChecked] = useState(false);
   const [accessForbidden, setAccessForbidden] = useState(false);
 
@@ -107,7 +111,12 @@ export default function InvoicesPage() {
     view: isBn ? "দেখুন / প্রিন্ট" : "View / Print",
     delete: isBn ? "\u09ae\u09c1\u099b\u09c1\u09a8" : "Delete",
     deleting: isBn ? "\u09ae\u09c1\u099b\u09c7..." : "Deleting...",
-    confirmDelete: isBn ? "\u0986\u09aa\u09a8\u09bf \u0995\u09bf \u098f\u0987 \u0987\u09a8\u09ad\u09df\u09c7\u09b8\u099f\u09bf \u09ae\u09c1\u099b\u09c7 \u09ab\u09c7\u09b2\u09a4\u09c7 \u099a\u09be\u09a8? \u098f\u0987 \u0995\u09be\u099c\u099f\u09bf \u0986\u09b0 \u09ab\u09bf\u09b0\u09bf\u09df\u09c7 \u09a8\u09c7\u0993\u09df\u09be \u09af\u09be\u09ac\u09c7 \u09a8\u09be\u0964" : "Delete this invoice? This action cannot be undone.",
+    confirmDelete: isBn ? "আপনি কি এই ইনভয়েসটি ট্র্যাশে পাঠাতে চান? পরে পুনরুদ্ধার করা যাবে।" : "Move this invoice to Trash? You can restore it later.",
+    trash: isBn ? "ট্র্যাশ" : "Trash",
+    restore: isBn ? "পুনরুদ্ধার" : "Restore",
+    restoring: isBn ? "পুনরুদ্ধার হচ্ছে..." : "Restoring...",
+    backToHistory: isBn ? "ইনভয়েসের ইতিহাসে ফিরুন" : "Back to Invoice History",
+    noTrash: isBn ? "ট্র্যাশে কোনো ইনভয়েস নেই" : "Trash is empty",
     noSales: isBn ? "কোনো ইনভয়েসযোগ্য বিক্রি পাওয়া যায়নি" : "No eligible sales found",
     noInvoices: isBn ? "এখনো কোনো ইনভয়েস তৈরি হয়নি" : "No invoices created yet",
     loading: isBn ? "লোড হচ্ছে..." : "Loading...",
@@ -129,11 +138,13 @@ export default function InvoicesPage() {
       if (bepariId) query.set("bepariId", bepariId);
       if (from) query.set("from", from);
       if (to) query.set("to", to);
+      if (showingTrash) query.set("trash", "1");
 
       const response = await fetch(`/${locale}/api/invoices?${query.toString()}`);
       const data = await response.json().catch(() => ({}));
       if (response.status === 403) {
         setAccessForbidden(true);
+        setCanCreateInvoices(false);
         setBeparis([]);
         setSales([]);
         setInvoices([]);
@@ -144,6 +155,7 @@ export default function InvoicesPage() {
       if (!response.ok) throw new Error(data.error || "Failed to load invoices");
 
       setAccessForbidden(false);
+      setCanCreateInvoices(response.headers.get("X-Can-Create-Invoices") === "true");
       setBeparis(data.beparis || []);
       setSales(data.eligibleSales || []);
       setInvoices(data.invoices || []);
@@ -154,7 +166,7 @@ export default function InvoicesPage() {
       setLoading(false);
       setAccessChecked(true);
     }
-  }, [locale, bepariId, from, to]);
+  }, [locale, bepariId, from, to, showingTrash]);
 
   useEffect(() => {
     void Promise.resolve().then(loadData);
@@ -252,6 +264,26 @@ export default function InvoicesPage() {
 
   const printInvoice = () => window.print();
 
+  const restoreInvoice = async (invoice: Invoice) => {
+    setRestoringInvoiceId(invoice.id);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch(`/${locale}/api/invoices/${invoice.id}`, {
+        method: "PATCH",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Failed to restore invoice");
+
+      setSuccess(isBn ? `ইনভয়েস পুনরুদ্ধার হয়েছে: ${data.invoiceNumber}` : `Invoice restored: ${data.invoiceNumber}`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to restore invoice");
+    } finally {
+      setRestoringInvoiceId(null);
+    }
+  };
+
   const deleteInvoice = async (invoice: Invoice) => {
     if (!window.confirm(`${t.confirmDelete}\n\n${invoice.invoiceNumber}`)) return;
 
@@ -330,16 +362,14 @@ export default function InvoicesPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-sm font-medium text-slate-700">
             {t.bepari}
-            <select
+            <SearchableSelect
               value={bepariId}
-              onChange={(e) => setBepariId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white p-2.5"
-            >
-              <option value="">{t.choose}</option>
-              {beparis.map((bepari) => (
-                <option key={bepari.id} value={bepari.id}>{bepari.name}</option>
-              ))}
-            </select>
+              onChange={setBepariId}
+              options={[{ value: "", label: t.choose }, ...beparis.map((bepari) => ({ value: bepari.id, label: bepari.name }))]}
+              placeholder={t.choose}
+              searchPlaceholder={isBn ? "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u09B0 \u09A8\u09BE\u09AE \u09B2\u09BF\u0996\u09C7 \u0996\u09C1\u0981\u099C\u09C1\u09A8..." : "Type party name to search..."}
+              emptyMessage={isBn ? "\u0995\u09CB\u09A8\u09CB \u09AA\u09BE\u09B0\u09CD\u099F\u09BF \u09AA\u09BE\u0993\u09DF\u09BE \u09AF\u09BE\u09DF\u09A8\u09BF" : "No party found"}
+            />
           </label>
 
           <label className="space-y-1 text-sm font-medium text-slate-700">
@@ -503,15 +533,26 @@ export default function InvoicesPage() {
         </label>
 
         <div className="mt-4 flex justify-end">
-          <button onClick={createInvoice} disabled={creating || loading || sales.length === 0}
-            className="rounded-lg bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50">
-            {creating ? t.loading : t.action}
-          </button>
+          {canCreateInvoices && (
+            <button onClick={createInvoice} disabled={creating || loading || sales.length === 0}
+              className="rounded-lg bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {creating ? t.loading : t.action}
+            </button>
+          )}
         </div>
       </section>
 
       <section className="rounded-xl border border-[#e7e1d5] bg-white p-4 shadow-sm md:p-5">
-        <h2 className="mb-4 text-lg font-semibold text-[#17243a]">{t.history}</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-[#17243a]">{showingTrash ? t.trash : t.history}</h2>
+          <button
+            type="button"
+            onClick={() => setShowingTrash((current) => !current)}
+            className="rounded-lg border border-[#c49a45] bg-[#fbf5e8] px-4 py-2 text-sm font-semibold text-[#8b6423] hover:bg-[#f5ecd9]"
+          >
+            {showingTrash ? t.backToHistory : t.trash}
+          </button>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
@@ -523,12 +564,12 @@ export default function InvoicesPage() {
                 <th className="p-3 text-right">{t.net}</th>
                 <th className="p-3">{t.status}</th>
                 <th className="p-3">{t.view}</th>
-                <th className="p-3">{t.delete}</th>
+                <th className="p-3">{showingTrash ? t.restore : t.delete}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {invoices.length === 0 ? (
-                <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t.noInvoices}</td></tr>
+                <tr><td colSpan={8} className="p-6 text-center text-slate-500">{showingTrash ? t.noTrash : t.noInvoices}</td></tr>
               ) : invoices.map((invoice) => (
                 <tr key={invoice.id} className="hover:bg-slate-50">
                   <td className="p-3 font-medium">{invoice.invoiceNumber}</td>
@@ -542,14 +583,25 @@ export default function InvoicesPage() {
                       className="font-medium text-blue-700 hover:underline">{t.view}</button>
                   </td>
                   <td className="p-3">
-                    <button
-                      type="button"
-                      onClick={() => deleteInvoice(invoice)}
-                      disabled={deletingInvoiceId === invoice.id}
-                      className="rounded-md border border-red-200 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {deletingInvoiceId === invoice.id ? t.deleting : t.delete}
-                    </button>
+                    {showingTrash ? (
+                      <button
+                        type="button"
+                        onClick={() => restoreInvoice(invoice)}
+                        disabled={restoringInvoiceId === invoice.id}
+                        className="rounded-md border border-emerald-200 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {restoringInvoiceId === invoice.id ? t.restoring : t.restore}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => deleteInvoice(invoice)}
+                        disabled={deletingInvoiceId === invoice.id}
+                        className="rounded-md border border-red-200 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingInvoiceId === invoice.id ? t.deleting : t.delete}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

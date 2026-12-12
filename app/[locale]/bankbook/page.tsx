@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
+import SearchableSelect from "@/components/ui/searchable-select";
 
 type Entry = {
   id: string;
@@ -616,17 +617,20 @@ export default function BankbookPage() {
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   <label className="space-y-1 text-sm font-medium">
                     {isBn ? "\u09AE\u09BE\u09B2\u09BF\u0995\u09C7\u09B0 \u09A7\u09B0\u09A8" : "Owner Type"}
-                    <select
+                    <SearchableSelect
                       value={ownerType}
-                      onChange={(e) => {
-                        setOwnerType(e.target.value as "BEPARI" | "PAIKAR");
+                      onChange={(value) => {
+                        setOwnerType(value as "BEPARI" | "PAIKAR");
                         setOwnerId("");
                       }}
-                      className="w-full rounded-lg border bg-white p-3"
-                    >
-                      <option value="BEPARI">{isBn ? "\u09AC\u09C7\u09AA\u09BE\u09B0\u09BF" : "Bepari"}</option>
-                      <option value="PAIKAR">{isBn ? "\u09AA\u09BE\u0987\u0995\u09BE\u09B0" : "Paikar"}</option>
-                    </select>
+                      options={[
+                        { value: "BEPARI", label: isBn ? "\u09AC\u09C7\u09AA\u09BE\u09B0\u09BF" : "Bepari" },
+                        { value: "PAIKAR", label: isBn ? "\u09AA\u09BE\u0987\u0995\u09BE\u09B0" : "Paikar" },
+                      ]}
+                      placeholder={isBn ? "\u09AE\u09BE\u09B2\u09BF\u0995\u09C7\u09B0 \u09A7\u09B0\u09A8" : "Owner Type"}
+                      searchPlaceholder={isBn ? "\u09A7\u09B0\u09A8 \u0996\u09C1\u0981\u099C\u09C1\u09A8..." : "Search owner type..."}
+                      emptyMessage={isBn ? "\u0995\u09CB\u09A8\u09CB \u09A7\u09B0\u09A8 \u09AA\u09BE\u0993\u09DF\u09BE \u09AF\u09BE\u09DF\u09A8\u09BF" : "No owner type found"}
+                    />
                   </label>
 
                   <label className="space-y-1 text-sm font-medium">

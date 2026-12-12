@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import AppSidebar from "@/components/layout/app-sidebar";
+import SearchableSelect from "@/components/ui/searchable-select";
 type Person = { id: string; name: string };
 type Fish = { id: string; name: string };
 
@@ -296,17 +297,27 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
             </label>
             <label className="text-xs font-semibold text-slate-500">
               {t.paikar}
-              <select value={paikarId} onChange={(e) => { setPaikarId(e.target.value); setPage(1); }} className={inputClass + " mt-1"}>
-                <option value="">{t.all}</option>
-                {paikars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <SearchableSelect
+                value={paikarId}
+                onChange={(value) => { setPaikarId(value); setPage(1); }}
+                options={[{ value: "", label: t.all }, ...paikars.map((p) => ({ value: p.id, label: p.name }))]}
+                placeholder={t.all}
+                searchPlaceholder={isBn ? "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u09C7\u09B0 \u09A8\u09BE\u09AE \u09B2\u09BF\u0996\u09C7 \u0996\u09C1\u0981\u099C\u09C1\u09A8..." : "Type Paikar name to search..."}
+                emptyMessage={isBn ? "\u0995\u09CB\u09A8\u09CB \u09AA\u09BE\u0987\u0995\u09BE\u09B0 \u09AA\u09BE\u0993\u09DF\u09BE \u09AF\u09BE\u09DF\u09A8\u09BF" : "No Paikar found"}
+                className="mt-1"
+              />
             </label>
             <label className="text-xs font-semibold text-slate-500">
               {t.bepari}
-              <select value={bepariId} onChange={(e) => { setBepariId(e.target.value); setPage(1); }} className={inputClass + " mt-1"}>
-                <option value="">{t.all}</option>
-                {beparis.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+              <SearchableSelect
+                value={bepariId}
+                onChange={(value) => { setBepariId(value); setPage(1); }}
+                options={[{ value: "", label: t.all }, ...beparis.map((b) => ({ value: b.id, label: b.name }))]}
+                placeholder={t.all}
+                searchPlaceholder={isBn ? "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u09B0 \u09A8\u09BE\u09AE \u09B2\u09BF\u0996\u09C7 \u0996\u09C1\u0981\u099C\u09C1\u09A8..." : "Type party name to search..."}
+                emptyMessage={isBn ? "\u0995\u09CB\u09A8\u09CB \u09AA\u09BE\u09B0\u09CD\u099F\u09BF \u09AA\u09BE\u0993\u09DF\u09BE \u09AF\u09BE\u09DF\u09A8\u09BF" : "No party found"}
+                className="mt-1"
+              />
             </label>
             <label className="text-xs font-semibold text-slate-500">
               {t.fish}

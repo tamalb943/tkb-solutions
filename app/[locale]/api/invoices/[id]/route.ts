@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission } from "@/lib/permissions";
+import { getCurrentUserProfile } from "@/lib/auth";
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type RouteContext = { params: Promise<{ id: string }> };
+
+function hasInvoiceManagementAccess(user: { role: string } | null | undefined) {
+  return !!user && (user.role === "ADMIN" || user.role === "MANAGEMENT");
+}
+
+export async function DELETE(_request: Request, { params }: RouteContext) {
   try {
-    const auth = await requirePermission();
-
-    if (auth.response) return auth.response;
-
-    if (!auth.user || auth.user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Only Admin can delete an invoice." }, { status: 403 });
+    const user = await getCurrentUserProfile();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasInvoiceManagementAccess(user)) {
+      return NextResponse.json({ error: "Only Admin and Management can delete invoices." }, { status: 403 });
     }
 
     const { id } = await params;
@@ -24,14 +25,12 @@ export async function DELETE(
         payments: { select: { id: true, amount: true, status: true } },
       },
     });
-
-    if (!invoice) {
-      return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
+    if (!invoice || invoice.deletedAt) {
+      return NextResponse.json({ error: "Active invoice not found." }, { status: 404 });
     }
-
     if (invoice.payments.length > 0) {
       return NextResponse.json(
-        { error: "এই ইনভয়েসের সঙ্গে পেমেন্ট যুক্ত আছে। পেমেন্ট সমন্বয় না করে ইনভয়েস মুছবেন না।" },
+        { error: "This invoice has linked payments. Reconcile the payments before deleting the invoice." },
         { status: 409 }
       );
     }
@@ -44,32 +43,83 @@ export async function DELETE(
       status: invoice.status,
       grossAmount: Number(invoice.grossAmount),
       netPayable: Number(invoice.netPayable),
-      items: invoice.items.map((item) => ({
-        saleId: item.saleId,
-        amount: Number(item.amount),
-      })),
+      saleIds: invoice.items.map((item) => item.saleId),
     };
 
     await prisma.$transaction(async (tx) => {
+      await tx.bepariInvoice.update({
+        where: { id: invoice.id },
+        data: { deletedAt: new Date(), deletedById: user.id },
+      });
       await tx.auditLog.create({
         data: {
-          userId: auth.user!.id,
+          userId: user.id,
           action: "DELETE",
           entity: "BepariInvoice",
           entityId: invoice.id,
-          description: `Bepari invoice ${invoice.invoiceNumber} deleted`,
+          description: `Bepari invoice ${invoice.invoiceNumber} moved to Trash`,
           oldData,
-          newData: {},
+          newData: { deletedAt: new Date().toISOString() },
         },
       });
-
-      await tx.bepariInvoiceItem.deleteMany({ where: { invoiceId: invoice.id } });
-      await tx.bepariInvoice.delete({ where: { id: invoice.id } });
     });
-
-    return NextResponse.json({ success: true, message: "Invoice deleted successfully." });
+    return NextResponse.json({ success: true, message: "Invoice moved to Trash." });
   } catch (error) {
     console.error("Bepari invoice DELETE error:", error);
-    return NextResponse.json({ error: "Unable to delete invoice." }, { status: 500 });
+    return NextResponse.json({ error: "Unable to move invoice to Trash." }, { status: 500 });
+  }
+}
+
+export async function PATCH(_request: Request, { params }: RouteContext) {
+  try {
+    const user = await getCurrentUserProfile();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasInvoiceManagementAccess(user)) {
+      return NextResponse.json({ error: "Only Admin and Management can restore invoices." }, { status: 403 });
+    }
+
+    const { id } = await params;
+    const result = await prisma.$transaction(async (tx) => {
+      const invoice = await tx.bepariInvoice.findUnique({
+        where: { id },
+        include: { items: { select: { saleId: true } } },
+      });
+      if (!invoice || !invoice.deletedAt) throw new Error("TRASH_INVOICE_NOT_FOUND");
+
+      const saleIds = invoice.items.map((item) => item.saleId);
+      const conflicts = await tx.bepariInvoiceItem.findMany({
+        where: {
+          saleId: { in: saleIds },
+          invoice: { deletedAt: null, status: { not: "VOID" } },
+        },
+        select: { saleId: true },
+      });
+      if (conflicts.length > 0) throw new Error("SALES_ALREADY_INVOICED");
+
+      await tx.bepariInvoice.update({
+        where: { id },
+        data: { deletedAt: null, deletedById: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "RESTORE",
+          entity: "BepariInvoice",
+          entityId: invoice.id,
+          description: `Bepari invoice ${invoice.invoiceNumber} restored from Trash`,
+          oldData: { deletedAt: invoice.deletedAt.toISOString() },
+          newData: { invoiceNumber: invoice.invoiceNumber, saleIds },
+        },
+      });
+      return { invoiceNumber: invoice.invoiceNumber };
+    }, { isolationLevel: "Serializable" });
+    return NextResponse.json({ success: true, ...result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "TRASH_INVOICE_NOT_FOUND") return NextResponse.json({ error: "Trashed invoice not found." }, { status: 404 });
+    if (message === "SALES_ALREADY_INVOICED") return NextResponse.json({ error: "One or more sales are already linked to another active invoice. Resolve the conflict before restoring." }, { status: 409 });
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") return NextResponse.json({ error: "Another invoice operation changed the selected sales. Refresh and try again." }, { status: 409 });
+    console.error("Bepari invoice PATCH error:", error);
+    return NextResponse.json({ error: "Unable to restore invoice." }, { status: 500 });
   }
 }

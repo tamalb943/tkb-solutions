@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
     const paikarId = searchParams.get("paikarId");
     const from = searchParams.get("from");
     const to = searchParams.get("to");
+    const trash = searchParams.get("trash") === "1";
 
     const [paikars, invoices, sales] = await Promise.all([
       prisma.paikar.findMany({
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
         orderBy: { name: "asc" },
       }),
       prisma.paikarInvoice.findMany({
-        where: paikarId ? { paikarId } : {},
+        where: { ...(paikarId ? { paikarId } : {}), deletedAt: trash ? { not: null } : null },
         include: {
           paikar: { select: { id: true, name: true, shopName: true, phone: true, address: true } },
           items: {
@@ -66,22 +67,21 @@ export async function GET(request: NextRequest) {
           fishType: { select: { name: true } },
           bepari: { select: { id: true, name: true } },
                   bags: { select: { id: true } },
-          paikarInvoiceItems: { include: { invoice: { select: { status: true } } } },
+          paikarInvoiceItems: { include: { invoice: { select: { status: true, deletedAt: true } } } },
         },
         orderBy: { saleDate: "asc" },
       }) : Promise.resolve([]),
     ]);
 
     const eligibleSales = sales.filter(
-      (sale) => sale.paikarInvoiceItems.length === 0
+      (sale) => !sale.paikarInvoiceItems.some((item) => item.invoice.deletedAt === null && item.invoice.status !== "VOID")
     );
-    const canManageInvoices =
-      user.role === "ADMIN" ||
-      (user.role === "MANAGEMENT" && user.canCreateInvoices === true);
+    const canManageInvoices = user.role === "ADMIN" || user.role === "MANAGEMENT";
+    const canCreateInvoices = user.role === "ADMIN" || (user.role === "MANAGEMENT" && user.canCreateInvoices === true);
 
     return NextResponse.json(
       { paikars, invoices, eligibleSales },
-      { headers: { "X-Can-Manage-Invoices": String(canManageInvoices) } }
+      { headers: { "X-Can-Manage-Invoices": String(canManageInvoices), "X-Can-Create-Invoices": String(canCreateInvoices) } }
     );
   } catch (error) {
     console.error("Paikar invoice GET error:", error);
@@ -132,12 +132,12 @@ export async function POST(request: NextRequest) {
           fishType: { select: { name: true } },
           bepari: { select: { id: true, name: true } },
                   bags: { select: { id: true } },
-          paikarInvoiceItems: { include: { invoice: { select: { status: true } } } },
+          paikarInvoiceItems: { include: { invoice: { select: { status: true, deletedAt: true } } } },
         },
       });
 
       const eligible = candidates.filter(
-        (sale) => sale.paikarInvoiceItems.length === 0
+        (sale) => !sale.paikarInvoiceItems.some((item) => item.invoice.deletedAt === null && item.invoice.status !== "VOID")
       );
       if (invoiceType === "PARTIAL" && eligible.length !== selectedIds.length) {
         throw new Error("SALES_NOT_ELIGIBLE");
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
         },
       });
       return invoice;
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({ success: true, invoice: result }, { status: 201 });
   } catch (error) {
@@ -214,58 +214,97 @@ export async function POST(request: NextRequest) {
     if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002") {
       return NextResponse.json({ error: "A selected sale has already been invoiced. Refresh and try again." }, { status: 409 });
     }
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") {
+      return NextResponse.json({ error: "Another invoice operation changed the selected sales. Refresh and try again." }, { status: 409 });
+    }
     return NextResponse.json({ error: "Failed to create Paikar invoice" }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    const auth = await requirePermission("canCreateInvoices");
-    if (auth.response) return auth.response;
-    if (!auth.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    const { searchParams } = new URL(request.url);
-    const invoiceId = searchParams.get("id");
-    if (!invoiceId) {
-      return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 });
+    const user = await getCurrentUserProfile();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
+      return NextResponse.json({ error: "Only Admin and Management can delete invoices." }, { status: 403 });
     }
+    const invoiceId = new URL(request.url).searchParams.get("id");
+    if (!invoiceId) return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 });
 
     const result = await prisma.$transaction(async (tx) => {
       const invoice = await tx.paikarInvoice.findUnique({
         where: { id: invoiceId },
-        select: { id: true, invoiceNumber: true, paikarId: true, totalAmount: true },
+        select: { id: true, invoiceNumber: true, paikarId: true, totalAmount: true, deletedAt: true },
       });
-      if (!invoice) throw new Error("INVOICE_NOT_FOUND");
-
-      // Remove only invoice-item links. The original Tukka Sale records remain untouched.
-      await tx.paikarInvoiceItem.deleteMany({ where: { invoiceId } });
-
+      if (!invoice || invoice.deletedAt) throw new Error("INVOICE_NOT_FOUND");
+      const deletedAt = new Date();
+      await tx.paikarInvoice.update({ where: { id: invoiceId }, data: { deletedAt, deletedById: user.id } });
       await tx.auditLog.create({
         data: {
-          userId: auth.user!.id,
+          userId: user.id,
           action: "DELETE",
           entity: "PaikarInvoice",
           entityId: invoice.id,
-          description: `Paikar invoice ${invoice.invoiceNumber} deleted`,
-          oldData: {
-            invoiceNumber: invoice.invoiceNumber,
-            paikarId: invoice.paikarId,
-            totalAmount: Number(invoice.totalAmount),
-          },
+          description: `Paikar invoice ${invoice.invoiceNumber} moved to Trash`,
+          oldData: { invoiceNumber: invoice.invoiceNumber, paikarId: invoice.paikarId, totalAmount: Number(invoice.totalAmount) },
+          newData: { deletedAt: deletedAt.toISOString() },
         },
       });
-
-      await tx.paikarInvoice.delete({ where: { id: invoiceId } });
       return { invoiceNumber: invoice.invoiceNumber };
     });
-
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
-    console.error("Paikar invoice DELETE error:", error);
     const message = error instanceof Error ? error.message : "";
-    if (message === "INVOICE_NOT_FOUND") {
-      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (message === "INVOICE_NOT_FOUND") return NextResponse.json({ error: "Active invoice not found" }, { status: 404 });
+    console.error("Paikar invoice DELETE error:", error);
+    return NextResponse.json({ error: "Failed to move Paikar invoice to Trash" }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await getCurrentUserProfile();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
+      return NextResponse.json({ error: "Only Admin and Management can restore invoices." }, { status: 403 });
     }
-    return NextResponse.json({ error: "Failed to delete Paikar invoice" }, { status: 500 });
+    const invoiceId = new URL(request.url).searchParams.get("id");
+    if (!invoiceId) return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 });
+
+    const result = await prisma.$transaction(async (tx) => {
+      const invoice = await tx.paikarInvoice.findUnique({
+        where: { id: invoiceId },
+        include: { items: { select: { saleId: true } } },
+      });
+      if (!invoice || !invoice.deletedAt) throw new Error("TRASH_INVOICE_NOT_FOUND");
+      const saleIds = invoice.items.map((item) => item.saleId);
+      const conflicts = await tx.paikarInvoiceItem.findMany({
+        where: { saleId: { in: saleIds }, invoice: { deletedAt: null, status: { not: "VOID" } } },
+        select: { saleId: true },
+      });
+      if (conflicts.length > 0) throw new Error("SALES_ALREADY_INVOICED");
+
+      await tx.paikarInvoice.update({ where: { id: invoiceId }, data: { deletedAt: null, deletedById: null } });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "RESTORE",
+          entity: "PaikarInvoice",
+          entityId: invoice.id,
+          description: `Paikar invoice ${invoice.invoiceNumber} restored from Trash`,
+          oldData: { deletedAt: invoice.deletedAt.toISOString() },
+          newData: { invoiceNumber: invoice.invoiceNumber, saleIds },
+        },
+      });
+      return { invoiceNumber: invoice.invoiceNumber };
+    }, { isolationLevel: "Serializable" });
+    return NextResponse.json({ success: true, ...result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "TRASH_INVOICE_NOT_FOUND") return NextResponse.json({ error: "Trashed invoice not found" }, { status: 404 });
+    if (message === "SALES_ALREADY_INVOICED") return NextResponse.json({ error: "One or more sales are already linked to another active invoice. Resolve the conflict before restoring." }, { status: 409 });
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") return NextResponse.json({ error: "Another invoice operation changed the selected sales. Refresh and try again." }, { status: 409 });
+    console.error("Paikar invoice PATCH error:", error);
+    return NextResponse.json({ error: "Failed to restore Paikar invoice" }, { status: 500 });
   }
 }

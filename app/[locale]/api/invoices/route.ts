@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
     const bepariId = searchParams.get("bepariId");
     const from = searchParams.get("from");
     const to = searchParams.get("to");
+    const trash = searchParams.get("trash") === "1";
 
     const beparis = await prisma.bepari.findMany({
       where: { isActive: true },
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
     });
 
     const invoices = await prisma.bepariInvoice.findMany({
-      where: bepariId ? { bepariId } : {},
+      where: { ...(bepariId ? { bepariId } : {}), deletedAt: trash ? { not: null } : null },
       include: {
         bepari: { select: { id: true, name: true, phone: true } },
         items: {
@@ -90,7 +91,7 @@ export async function GET(request: NextRequest) {
             fishType: true,
             bags: true,
             invoiceItems: {
-              include: { invoice: { select: { status: true } } },
+              include: { invoice: { select: { status: true, deletedAt: true } } },
             },
           },
           orderBy: { saleDate: "asc" },
@@ -98,10 +99,17 @@ export async function GET(request: NextRequest) {
       : [];
 
     const eligibleSales = sales.filter(
-      (sale) => !sale.invoiceItems.some((item) => item.invoice.status !== "VOID")
+      (sale) => !sale.invoiceItems.some((item) => item.invoice.deletedAt === null && item.invoice.status !== "VOID")
     );
 
-    return NextResponse.json({ beparis, invoices, eligibleSales });
+    const canCreateInvoices =
+      user.role === "ADMIN" ||
+      (user.role === "MANAGEMENT" && user.canCreateInvoices === true);
+
+    return NextResponse.json(
+      { beparis, invoices, eligibleSales },
+      { headers: { "X-Can-Create-Invoices": String(canCreateInvoices) } }
+    );
   } catch (error) {
     console.error("Invoice GET error:", error);
     const message = error instanceof Error ? error.message : "";
@@ -178,13 +186,13 @@ export async function POST(request: NextRequest) {
         },
         include: {
           invoiceItems: {
-            include: { invoice: { select: { status: true } } },
+            include: { invoice: { select: { status: true, deletedAt: true } } },
           },
         },
       });
 
       const eligible = candidates.filter(
-        (sale) => !sale.invoiceItems.some((item) => item.invoice.status !== "VOID")
+        (sale) => !sale.invoiceItems.some((item) => item.invoice.deletedAt === null && item.invoice.status !== "VOID")
       );
 
       if (invoiceType === "PARTIAL" && eligible.length !== selectedIds.length) {
@@ -287,7 +295,7 @@ export async function POST(request: NextRequest) {
       });
 
       return invoice;
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({ success: true, invoice: result }, { status: 201 });
   } catch (error) {
@@ -314,6 +322,9 @@ export async function POST(request: NextRequest) {
     }
     if (message === "EXPENSES_EXCEED_SALES") {
       return NextResponse.json({ error: "Total expenses cannot exceed gross sales" }, { status: 400 });
+    }
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") {
+      return NextResponse.json({ error: "Another invoice operation changed the selected sales. Refresh and try again." }, { status: 409 });
     }
 
     return NextResponse.json({ error: "Failed to create invoice" }, { status: 500 });

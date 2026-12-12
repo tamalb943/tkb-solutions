@@ -8,11 +8,6 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
-  outputFileTracingIncludes: {
-    "/*": [
-      "./app/generated/prisma/libquery_engine-rhel-openssl-3.0.x.so.node",
-    ],
-  },
 };
 
 export default withNextIntl(nextConfig);

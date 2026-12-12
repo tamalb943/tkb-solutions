@@ -1,6 +1,6 @@
 generator client {
-  provider      = "prisma-client"
-  output        = "../app/generated/prisma"
+  provider   = "prisma-client"
+  output     = "../app/generated/prisma"
   engineType = "client"
 }
 
@@ -64,6 +64,7 @@ enum AuditAction {
   CREATE
   UPDATE
   DELETE
+  RESTORE
   ARCHIVE
   REOPEN
   CLOSE
@@ -82,7 +83,7 @@ model UserProfile {
   canEditBankbook        Boolean  @default(false)
   canDeleteBankbook      Boolean  @default(false)
 
-  canClearBankCheques   Boolean  @default(false)
+  canClearBankCheques     Boolean  @default(false)
   canAddBeparis           Boolean  @default(false)
   canEditBeparis          Boolean  @default(false)
   canDeleteBeparis        Boolean  @default(false)
@@ -309,10 +310,12 @@ model BepariInvoice {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  bepari    Bepari              @relation(fields: [bepariId], references: [id])
-  createdBy UserProfile?        @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  items     BepariInvoiceItem[]
-  payments  BepariPayment[]
+  deletedAt   DateTime?
+  deletedById String?             @db.Uuid
+  bepari      Bepari              @relation(fields: [bepariId], references: [id])
+  createdBy   UserProfile?        @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  items       BepariInvoiceItem[]
+  payments    BepariPayment[]
 
   @@index([bepariId, issuedAt])
 }
@@ -342,9 +345,11 @@ model PaikarInvoice {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  paikar    Paikar              @relation(fields: [paikarId], references: [id])
-  createdBy UserProfile?        @relation("PaikarInvoiceCreatedBy", fields: [createdById], references: [id])
-  items     PaikarInvoiceItem[]
+  deletedAt   DateTime?
+  deletedById String?             @db.Uuid
+  paikar      Paikar              @relation(fields: [paikarId], references: [id])
+  createdBy   UserProfile?        @relation("PaikarInvoiceCreatedBy", fields: [createdById], references: [id])
+  items       PaikarInvoiceItem[]
 
   @@index([paikarId, issuedAt])
 }
@@ -352,7 +357,7 @@ model PaikarInvoice {
 model PaikarInvoiceItem {
   id          String   @id @default(cuid())
   invoiceId   String
-  saleId      String   @unique
+  saleId      String
   fishName    String
   grossWeight Decimal  @db.Decimal(14, 3)
   bostaWeight Decimal  @db.Decimal(14, 3)
@@ -365,6 +370,7 @@ model PaikarInvoiceItem {
   sale    Sale          @relation(fields: [saleId], references: [id], onDelete: Restrict)
 
   @@index([invoiceId])
+  @@index([saleId])
 }
 
 model BepariPayment {
@@ -442,7 +448,6 @@ model CashbookEntry {
   @@index([transferGroupId])
 }
 
-
 model BankAccount {
   id            String   @id @default(cuid())
   accountName   String
@@ -461,6 +466,7 @@ model BankAccount {
   @@index([paikarId])
   @@index([accountNumber])
 }
+
 model BankbookEntry {
   id              String        @id @default(cuid())
   entryDate       DateTime      @default(now())

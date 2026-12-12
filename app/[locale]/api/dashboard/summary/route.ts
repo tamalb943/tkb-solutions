@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, pgPool } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +75,12 @@ export async function GET() {
 
     const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
+    console.info("[PERF] pg-pool before dashboard queries", {
+      totalCount: pgPool.totalCount,
+      idleCount: pgPool.idleCount,
+      waitingCount: pgPool.waitingCount,
+    });
+
     const databaseStarted = performance.now();
     const [
       todaySales,
@@ -131,6 +137,12 @@ export async function GET() {
 
       measureQuery("businessSettings", prisma.businessSetting.findFirst()),
     ]);
+    console.info("[PERF] pg-pool after dashboard queries", {
+      totalCount: pgPool.totalCount,
+      idleCount: pgPool.idleCount,
+      waitingCount: pgPool.waitingCount,
+    });
+
     console.info("[PERF] dashboard-summary databaseMs:", Math.round(performance.now() - databaseStarted));
 
     const number = (value: unknown) => Number(value ?? 0);

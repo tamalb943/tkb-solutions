@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -91,6 +91,11 @@ export default function DashboardPage() {
   const [canViewAllActivities, setCanViewAllActivities] = useState(false);
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState("");
+  const [activityCursor, setActivityCursor] = useState<string | null>(null);
+  const [hasMoreActivities, setHasMoreActivities] = useState(false);
+  const [activityLoadingMore, setActivityLoadingMore] = useState(false);
+  const [activityMoreError, setActivityMoreError] = useState("");
+  const activityHasLoadedMore = useRef(false);
   const t = content[locale];
   const [summary, setSummary] = useState<{
     todaySales?: number;
@@ -155,10 +160,16 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let active = true;
+    activityHasLoadedMore.current = false;
+    setActivityLoading(true);
+    setActivities([]);
+    setActivityCursor(null);
+    setHasMoreActivities(false);
+    setActivityMoreError("");
 
     const loadActivities = async () => {
       try {
-        const response = await fetch(`/${locale}/api/dashboard/activity`, {
+        const response = await fetch(`/${locale}/api/dashboard/activity?limit=30`, {
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Activity fetch failed");
@@ -166,10 +177,24 @@ export default function DashboardPage() {
         const data = await response.json();
         if (!active) return;
 
+        const incoming = Array.isArray(data.activities) ? data.activities : [];
         setCurrentUserName(data.currentUser?.name || "");
         setCanViewAllActivities(Boolean(data.canViewAll));
-        setActivities(data.activities || []);
+        setActivities((previous) => {
+          if (!activityHasLoadedMore.current) return incoming;
+          const merged = new Map<string, (typeof incoming)[number]>();
+          incoming.forEach((item: (typeof incoming)[number]) => merged.set(item.id, item));
+          previous.forEach((item) => {
+            if (!merged.has(item.id)) merged.set(item.id, item);
+          });
+          return Array.from(merged.values());
+        });
+        if (!activityHasLoadedMore.current) {
+          setActivityCursor(data.nextCursor || null);
+          setHasMoreActivities(Boolean(data.hasMore));
+        }
         setActivityError("");
+        setActivityMoreError("");
       } catch {
         if (active) setActivityError(
           locale === "bn" ? "\u0995\u09BE\u09B0\u09CD\u09AF\u0995\u09CD\u09B0\u09AE \u09B2\u09CB\u09A1 \u0995\u09B0\u09BE \u09AF\u09BE\u09AF\u09BC\u09A8\u09BF\u0964" : "Could not load activity."
@@ -179,14 +204,40 @@ export default function DashboardPage() {
       }
     };
 
-    loadActivities();
-    const interval = setInterval(loadActivities, 30000);
+    void loadActivities();
+    const interval = setInterval(() => { void loadActivities(); }, 30000);
 
     return () => {
       active = false;
       clearInterval(interval);
     };
   }, [locale]);
+
+  const loadMoreActivities = async () => {
+    if (!activityCursor || activityLoadingMore) return;
+    setActivityLoadingMore(true);
+    setActivityMoreError("");
+    try {
+      const response = await fetch(
+        `/${locale}/api/dashboard/activity?limit=30&cursor=${encodeURIComponent(activityCursor)}`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) throw new Error("Activity pagination fetch failed");
+      const data = await response.json();
+      const incoming = Array.isArray(data.activities) ? data.activities : [];
+      activityHasLoadedMore.current = true;
+      setActivities((previous) => {
+        const existingIds = new Set(previous.map((item) => item.id));
+        return [...previous, ...incoming.filter((item: (typeof incoming)[number]) => !existingIds.has(item.id))];
+      });
+      setActivityCursor(data.nextCursor || null);
+      setHasMoreActivities(Boolean(data.hasMore));
+    } catch {
+      setActivityMoreError(locale === "bn" ? "আরও কার্যক্রম লোড করা যায়নি। আবার চেষ্টা করুন।" : "Could not load more activity. Please try again.");
+    } finally {
+      setActivityLoadingMore(false);
+    }
+  };
 
   const activityText = (activity: (typeof activities)[number]) => {
     const entities: Record<string, string> = {
@@ -334,26 +385,43 @@ export default function DashboardPage() {
               {locale === "bn" ? "\u098F\u0996\u09A8\u09CB \u0995\u09CB\u09A8\u09CB \u0995\u09BE\u09B0\u09CD\u09AF\u0995\u09CD\u09B0\u09AE \u09B0\u09C7\u0995\u09B0\u09CD\u09A1 \u09B9\u09AF\u09BC\u09A8\u09BF\u0964" : "No activity recorded yet."}
             </p>
           ) : (
-            <div className="mt-4 max-h-[480px] overflow-y-auto overscroll-contain divide-y divide-[#eee9df] pr-2">
-              {activities.map((activity, index) => (
-                <div
-                  key={activity.id}
-                  className="dashboard-activity-enter flex flex-wrap items-start justify-between gap-3 py-4 transition-colors duration-200 hover:bg-[#fbf9f4]"
-                  style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
-                >
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{activityText(activity)}</p>
-                    {activity.description && (
-                      <p className="mt-1 text-xs text-slate-500">{activity.description}</p>
-                    )}
-                    <p className="mt-1 text-xs text-slate-400">{activity.user?.role || ""}</p>
+            <>
+              <div className="mt-4 max-h-[480px] overflow-y-auto overscroll-contain divide-y divide-[#eee9df] pr-2">
+                {activities.map((activity, index) => (
+                  <div
+                    key={activity.id}
+                    className="dashboard-activity-enter flex flex-wrap items-start justify-between gap-3 py-4 transition-colors duration-200 hover:bg-[#fbf9f4]"
+                    style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-800">{activityText(activity)}</p>
+                      {activity.description && (
+                        <p className="mt-1 text-xs text-slate-500">{activity.description}</p>
+                      )}
+                      <p className="mt-1 text-xs text-slate-400">{activity.user?.role || ""}</p>
+                    </div>
+                    <span className="whitespace-nowrap text-xs text-slate-500">
+                      {formatActivityDate(activity.createdAt)}
+                    </span>
                   </div>
-                  <span className="whitespace-nowrap text-xs text-slate-500">
-                    {formatActivityDate(activity.createdAt)}
-                  </span>
+                ))}
+              </div>
+              {activityMoreError && <p role="alert" className="mt-3 text-center text-sm text-red-600">{activityMoreError}</p>}
+              {hasMoreActivities && (
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => { void loadMoreActivities(); }}
+                    disabled={activityLoadingMore}
+                    className="rounded-lg border border-[#c49a45] bg-[#fbf5e8] px-5 py-2 text-sm font-semibold text-[#8b6423] hover:bg-[#f5ecd9] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {activityLoadingMore
+                      ? (locale === "bn" ? "লোড হচ্ছে..." : "Loading...")
+                      : (locale === "bn" ? "আরও কার্যক্রম দেখুন" : "Load More Activity")}
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </section>
       </section>
