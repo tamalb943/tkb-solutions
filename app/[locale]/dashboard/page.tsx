@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import AppSidebar from "@/components/layout/app-sidebar";
-import { TrendingUp, Fish, ArrowDown, ArrowUp, Wallet } from "lucide-react";
+import { TrendingUp, Fish, ArrowDown, ArrowUp, Wallet, Landmark } from "lucide-react";
 
 const content = {
   en: {
@@ -16,6 +16,7 @@ const content = {
     bepariPayable: "Party Payable",
     paikarReceivable: "Paikar Receivable",
     cashBalance: "Cash Balance",
+    bankbookBalance: "Bankbook Balance",
     navigation: "MAIN MENU",
     dashboard: "Dashboard",
     bepari: "Party Accounts",
@@ -45,6 +46,7 @@ const content = {
     bepariPayable: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u09B0\u0020\u09AA\u09BE\u0993\u09A8\u09BE",
     paikarReceivable: "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u09C7\u09B0\u0020\u09A6\u09C7\u09A8\u09BE",
     cashBalance: "\u09A8\u0997\u09A6\u0020\u09AC\u09CD\u09AF\u09BE\u09B2\u09C7\u09A8\u09CD\u09B8",
+    bankbookBalance: "\u09AC\u09CD\u09AF\u09BE\u0982\u0995\u0020\u09AC\u09CD\u09AF\u09BE\u09B2\u09C7\u09A8\u09CD\u09B8",
     navigation: "\u09AA\u09CD\u09B0\u09A7\u09BE\u09A8\u0020\u09AE\u09C7\u09A8\u09C1",
     dashboard: "\u09A1\u09CD\u09AF\u09BE\u09B6\u09AC\u09CB\u09B0\u09CD\u09A1",
     bepari: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u0020\u09B9\u09BF\u09B8\u09BE\u09AC",
@@ -73,7 +75,8 @@ const cards = [
   { key: "fishSold", value: "0 kg", icon: "ÃƒÂ¢Ã¢â‚¬â€Ã‹â€ " },
   { key: "bepariPayable", value: "\u09F30.00", icon: "ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Å“" },
   { key: "paikarReceivable", value: "\u09F30.00", icon: "ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬Ëœ" },
-  { key: "cashBalance", value: "\u09F30.00", icon: "\u09F3" }
+  { key: "cashBalance", value: "\u09F30.00", icon: "\u09F3" },
+  { key: "bankbookBalance", value: "\u09F30.00", icon: "\u09F3" }
 ] as const;
 
 export default function DashboardPage() {
@@ -109,6 +112,8 @@ export default function DashboardPage() {
 
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
+  const [bankbookBalance, setBankbookBalance] = useState<number | null>(null);
+  const [canViewBankbook, setCanViewBankbook] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -158,6 +163,49 @@ export default function DashboardPage() {
     };
   }, [locale]);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadBankbookBalance() {
+      try {
+        const response = await fetch(`/${locale}/api/bankbook`, {
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          if (active) {
+            setCanViewBankbook(false);
+            setBankbookBalance(null);
+          }
+          return;
+        }
+
+        const result = await response.json();
+        const balance = Number(result?.data?.closingBalance);
+
+        if (!result.success || !Number.isFinite(balance)) {
+          throw new Error("Invalid Bankbook balance response.");
+        }
+
+        if (active) {
+          setBankbookBalance(balance);
+          setCanViewBankbook(true);
+        }
+      } catch (error) {
+        console.error("Bankbook KPI loading failed:", error);
+        if (active) {
+          setCanViewBankbook(false);
+          setBankbookBalance(null);
+        }
+      }
+    }
+
+    void loadBankbookBalance();
+
+    return () => {
+      active = false;
+    };
+  }, [locale]);
   useEffect(() => {
     let active = true;
     activityHasLoadedMore.current = false;
@@ -296,6 +344,7 @@ export default function DashboardPage() {
     bepariPayable: summary?.bepariPayable !== undefined ? formatMoney(summary.bepariPayable) : "\u2014",
     paikarReceivable: summary?.paikarReceivable !== undefined ? formatMoney(summary.paikarReceivable) : "\u2014",
     cashBalance: summary?.cashBalance !== undefined ? formatMoney(summary.cashBalance) : "\u2014",
+  bankbookBalance: bankbookBalance !== null ? formatMoney(bankbookBalance) : "\u2014",
   };
 
 
@@ -320,7 +369,7 @@ export default function DashboardPage() {
         <div className="mt-8">
           <h2 className="mb-4 text-lg font-bold">{t.overview}</h2>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {cards.map((card, index) => (
+            {cards.filter((card) => card.key !== "bankbookBalance" || canViewBankbook).map((card, index) => (
               <div
                 key={card.key}
                 className="dashboard-card-enter group rounded-xl border border-[#e7e1d5] bg-white p-5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-1 hover:border-[#d8c28f] hover:shadow-md motion-reduce:transform-none"
@@ -329,7 +378,7 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-slate-500">{t[card.key]}</p>
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f8f1e2] text-lg text-[#a77b2d]">
-                    {card.key === "todaySales" ? <TrendingUp size={19} /> : card.key === "fishSold" ? <Fish size={19} /> : card.key === "bepariPayable" ? <ArrowDown size={19} /> : card.key === "paikarReceivable" ? <ArrowUp size={19} /> : <Wallet size={19} />}
+                    {card.key === "todaySales" ? <TrendingUp size={19} /> : card.key === "fishSold" ? <Fish size={19} /> : card.key === "bepariPayable" ? <ArrowDown size={19} /> : card.key === "paikarReceivable" ? <ArrowUp size={19} /> : card.key === "bankbookBalance" ? <Landmark size={19} /> : <Wallet size={19} />}
                   </span>
                 </div>
                 {dashboardLoading ? (
