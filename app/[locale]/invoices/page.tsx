@@ -79,6 +79,7 @@ export default function InvoicesPage() {
   const [activeInvoice, setActiveInvoice] = useState<Invoice | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(null);
   const [restoringInvoiceId, setRestoringInvoiceId] = useState<string | null>(null);
+  const [permanentlyDeletingInvoiceId, setPermanentlyDeletingInvoiceId] = useState<string | null>(null);
   const [showingTrash, setShowingTrash] = useState(false);
   const [canCreateInvoices, setCanCreateInvoices] = useState(false);
   const [accessChecked, setAccessChecked] = useState(false);
@@ -115,6 +116,10 @@ export default function InvoicesPage() {
     trash: isBn ? "ট্র্যাশ" : "Trash",
     restore: isBn ? "পুনরুদ্ধার" : "Restore",
     restoring: isBn ? "পুনরুদ্ধার হচ্ছে..." : "Restoring...",
+
+    permanentDelete: isBn ? "\u09b8\u09cd\u09a5\u09be\u09df\u09c0\u09ad\u09be\u09ac\u09c7 \u09ae\u09c1\u099b\u09c1\u09a8" : "Permanently Delete",
+    permanentlyDeleting: isBn ? "\u09ae\u09c1\u099b\u09c7 \u09ab\u09c7\u09b2\u09be \u09b9\u099a\u09cd\u099b\u09c7..." : "Deleting permanently...",
+    confirmPermanentDelete: isBn ? "\u098f\u0987 \u0987\u09a8\u09ad\u09df\u09c7\u09b8\u099f\u09bf \u09b8\u09cd\u09a5\u09be\u09df\u09c0\u09ad\u09be\u09ac\u09c7 \u09ae\u09c1\u099b\u09c7 \u09ab\u09c7\u09b2\u09be \u09b9\u09ac\u09c7\u0964 \u09b6\u09c1\u09a7\u09c1 \u098f\u09b0 \u09a8\u09bf\u099c\u09b8\u09cd\u09ac \u0987\u09a4\u09bf\u09b9\u09be\u09b8 \u0993 \u09b8\u0982\u09af\u09c1\u0995\u09cd\u09a4 \u09aa\u09c7\u09ae\u09c7\u09a8\u09cd\u099f \u09ae\u09c1\u099b\u09ac\u09c7\u0964 \u0985\u09a8\u09cd\u09af \u0987\u09a8\u09ad\u09df\u09c7\u09b8\u09c7 \u09ac\u09cd\u09af\u09ac\u09b9\u09c3\u09a4 Sale \u0985\u0995\u09cd\u09b7\u09a4 \u09a5\u09be\u0995\u09ac\u09c7\u0964" : "Permanently delete this invoice? Its own history and directly linked payments will be deleted after ledger validation. Sales shared with other invoices will be retained.",
     backToHistory: isBn ? "ইনভয়েসের ইতিহাসে ফিরুন" : "Back to Invoice History",
     noTrash: isBn ? "ট্র্যাশে কোনো ইনভয়েস নেই" : "Trash is empty",
     noSales: isBn ? "কোনো ইনভয়েসযোগ্য বিক্রি পাওয়া যায়নি" : "No eligible sales found",
@@ -284,6 +289,39 @@ export default function InvoicesPage() {
     }
   };
 
+  const permanentlyDeleteInvoice = async (invoice: Invoice) => {
+    if (!showingTrash) return;
+    if (!window.confirm(`${t.confirmPermanentDelete}\n\n${invoice.invoiceNumber}`)) return;
+
+    setPermanentlyDeletingInvoiceId(invoice.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(`/${locale}/api/invoices/${encodeURIComponent(invoice.id)}/permanent`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Failed to permanently delete invoice");
+      }
+
+      if (activeInvoice?.id === invoice.id) setActiveInvoice(null);
+
+      setSuccess(
+        isBn
+          ? `ইনভয়েস স্থায়ীভাবে মুছে ফেলা হয়েছে: ${data.invoiceNumber}`
+          : `Invoice permanently deleted: ${data.invoiceNumber}`
+      );
+
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to permanently delete invoice");
+    } finally {
+      setPermanentlyDeletingInvoiceId(null);
+    }
+  };
   const deleteInvoice = async (invoice: Invoice) => {
     if (!window.confirm(`${t.confirmDelete}\n\n${invoice.invoiceNumber}`)) return;
 
@@ -584,14 +622,24 @@ export default function InvoicesPage() {
                   </td>
                   <td className="p-3">
                     {showingTrash ? (
-                      <button
-                        type="button"
-                        onClick={() => restoreInvoice(invoice)}
-                        disabled={restoringInvoiceId === invoice.id}
-                        className="rounded-md border border-emerald-200 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {restoringInvoiceId === invoice.id ? t.restoring : t.restore}
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => restoreInvoice(invoice)}
+                          disabled={restoringInvoiceId === invoice.id || permanentlyDeletingInvoiceId === invoice.id}
+                          className="rounded-md border border-emerald-200 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {restoringInvoiceId === invoice.id ? t.restoring : t.restore}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => permanentlyDeleteInvoice(invoice)}
+                          disabled={permanentlyDeletingInvoiceId === invoice.id || restoringInvoiceId === invoice.id}
+                          className="rounded-md border border-red-300 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {permanentlyDeletingInvoiceId === invoice.id ? t.permanentlyDeleting : t.permanentDelete}
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"

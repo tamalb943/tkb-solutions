@@ -92,6 +92,7 @@ export default function PaikarInvoicesPage() {
   const [canCreateInvoices, setCanCreateInvoices] = useState(false);
   const [showingTrash, setShowingTrash] = useState(false);
   const [restoringInvoiceId, setRestoringInvoiceId] = useState<string | null>(null);
+  const [permanentlyDeletingInvoiceId, setPermanentlyDeletingInvoiceId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -167,6 +168,46 @@ export default function PaikarInvoicesPage() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invoice deletion failed");
+    }
+  };
+  const permanentlyDeleteInvoice = async (inv: Invoice) => {
+    if (!showingTrash || !canManageInvoices) return;
+
+    const confirmed = window.confirm(
+      bn
+        ? `ইনভয়েস ${inv.invoiceNumber} স্থায়ীভাবে মুছে যাবে। এই কাজ আর ফিরিয়ে আনা যাবে না। ইনভয়েসটি মুছে যাবে। অন্য Invoice বা Payment-এ ব্যবহৃত Sale অক্ষত থাকবে। এই Invoice-এর Audit History মুছে যাবে।`
+        : `Permanently delete invoice ${inv.invoiceNumber}? This cannot be undone. Shared sales and unrelated payments will be retained. This invoice's audit history will be deleted.`
+    );
+
+    if (!confirmed) return;
+
+    setPermanentlyDeletingInvoiceId(inv.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const res = await fetch(`/${locale}/api/paikar-invoices/${encodeURIComponent(inv.id)}/permanent`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Permanent invoice deletion failed");
+      }
+
+      if (active?.id === inv.id) setActive(null);
+
+      setMessage(
+        bn
+          ? `ইনভয়েস স্থায়ীভাবে মুছে ফেলা হয়েছে: ${data.invoiceNumber}`
+          : `Invoice permanently deleted: ${data.invoiceNumber}`
+      );
+
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Permanent invoice deletion failed");
+    } finally {
+      setPermanentlyDeletingInvoiceId(null);
     }
   };
   const restoreInvoice = async (inv: Invoice) => {
@@ -297,7 +338,10 @@ export default function PaikarInvoicesPage() {
           <table className="w-full min-w-[650px] text-sm">
             <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="p-3">{bn ? "ইনভয়েস নম্বর" : "Invoice Number"}</th><th className="p-3">{bn ? "পাইকার" : "Paikar"}</th><th className="p-3">{bn ? "তারিখ" : "Date"}</th><th className="p-3 text-right">{bn ? "মোট টাকা" : "Total"}</th><th className="p-3">{bn ? "অ্যাকশন" : "Action"}</th></tr></thead>
             <tbody>{invoices.map(inv => <tr key={inv.id} className="border-t border-slate-100"><td className="p-3 font-medium">{inv.invoiceNumber}</td><td className="p-3">{inv.paikar.name}</td><td className="p-3">{dateText(inv.issuedAt)}</td><td className="p-3 text-right font-semibold">{money(inv.totalAmount)}</td><td className="p-3"><button onClick={() => setActive(inv)} className="rounded-md border px-3 py-1.5 hover:bg-slate-50">{bn ? "দেখুন / প্রিন্ট" : "View / Print"}</button>{canManageInvoices && (showingTrash ? (
-<button disabled={restoringInvoiceId === inv.id} onClick={() => restoreInvoice(inv)} className="ml-2 rounded-md border border-emerald-300 px-3 py-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{restoringInvoiceId === inv.id ? (bn ? "পুনরুদ্ধার হচ্ছে..." : "Restoring...") : (bn ? "পুনরুদ্ধার" : "Restore")}</button>
+<div className="ml-2 inline-flex flex-wrap gap-2">
+<button disabled={restoringInvoiceId === inv.id || permanentlyDeletingInvoiceId === inv.id} onClick={() => restoreInvoice(inv)} className="rounded-md border border-emerald-300 px-3 py-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{restoringInvoiceId === inv.id ? (bn ? "পুনরুদ্ধার হচ্ছে..." : "Restoring...") : (bn ? "পুনরুদ্ধার" : "Restore")}</button>
+<button disabled={permanentlyDeletingInvoiceId === inv.id || restoringInvoiceId === inv.id} onClick={() => permanentlyDeleteInvoice(inv)} className="rounded-md border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50">{permanentlyDeletingInvoiceId === inv.id ? (bn ? "স্থায়ীভাবে মুছছে..." : "Deleting permanently...") : (bn ? "স্থায়ীভাবে মুছুন" : "Permanently Delete")}</button>
+</div>
 ) : (
 <button onClick={() => deleteInvoice(inv)} className="ml-2 rounded-md border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50">{bn ? "ট্র্যাশে পাঠান" : "Move to Trash"}</button>
 ))}</td></tr>)}
