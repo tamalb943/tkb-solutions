@@ -5,13 +5,15 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import AppSidebar from "@/components/layout/app-sidebar";
 import SearchableSelect from "@/components/ui/searchable-select";
-type Person = { id: string; name: string };
+type Person = { id: string; name: string; outstanding?: number | string };
 type Fish = { id: string; name: string };
 
 type Sale = {
   id: string;
   saleDate: string;
   totalKg: number | string;
+  finalWeight?: number | string | null;
+  finalTotalAmount?: number | string | null;
   ratePerKg?: number | string | null;
   grossAmount?: number | string | null;
   commissionAmount?: number | string | null;
@@ -29,6 +31,13 @@ type Summary = {
   commissionAmount?: number;
   pendingCount: number;
   totalCount: number;
+  paikarSummary?: {
+    id: string;
+    name: string;
+    count: number;
+    totalKg: number;
+    totalSales: number;
+  }[];
 };
 
 const emptySummary: Summary = {
@@ -82,6 +91,8 @@ export default function SalesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingSaleId, setDeletingSaleId] = useState<string | null>(null);
+  const [selectedSaleIds, setSelectedSaleIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const t = {
     title: isBn ? "বিক্রয় ব্যবস্থাপনা" : "Sales Management",
@@ -108,6 +119,7 @@ export default function SalesPage() {
     rate: isBn ? "দর/কেজি" : "Rate/kg",
     amount: isBn ? "বিক্রয়মূল্য" : "Gross Amount",
     commissionCol: isBn ? "কমিশন" : "Commission",
+    paikarBalance: isBn ? "পাইকারের বর্তমান ব্যালেন্স" : "Paikar's Current Balance",
     statusCol: isBn ? "অবস্থা" : "Status",
     empty: isBn ? "কোনো বিক্রয় পাওয়া যায়নি" : "No sales records found",
     loading: isBn ? "লোড হচ্ছে..." : "Loading sales...",
@@ -146,6 +158,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
 
       if (!response.ok) throw new Error(data?.error || t.error);
 
+      setSelectedSaleIds([]);
       setSales(data.sales || []);
       setSummary(data.summary || emptySummary);
       setUserRole(data.userRole || null);
@@ -216,6 +229,55 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
     }
   }
 
+  async function bulkDeleteSales() {
+    if (selectedSaleIds.length === 0 || bulkDeleting) return;
+
+    const confirmed = window.confirm(
+      isBn
+        ? `${selectedSaleIds.length}টি বিক্রয় মুছে ফেলতে চান? এই কাজ ফিরিয়ে নেওয়া যাবে না।`
+        : `Delete ${selectedSaleIds.length} selected sales? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setBulkDeleting(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/${locale}/api/sales/bulk-delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedSaleIds }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const details = Array.isArray(data?.blockedSales)
+          ? `\n${data.blockedSales.join("\n")}`
+          : "";
+
+        throw new Error((data?.error || t.deleteError) + details);
+      }
+
+      setSelectedSaleIds([]);
+
+      alert(
+        isBn
+          ? `${data.deletedCount}টি বিক্রয় মুছে ফেলা হয়েছে।`
+          : `${data.deletedCount} sales deleted successfully.`
+      );
+
+      await loadSales();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t.deleteError;
+      setError(message);
+      alert(message);
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
   function resetFilters() {
     setFrom("");
     setTo("");
@@ -256,24 +318,43 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
           </div>
         </header>
 
-        <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {(canViewFinancial
             ? [
-                { label: t.totalSales, value: money(summary.grossAmount ?? 0, locale), detail: `${formatNumber(summary.totalCount)} ${t.records}` },
-                { label: t.totalKg, value: `${formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg`, detail: isBn ? "মোট ওজন" : "Total recorded weight" },
-                { label: t.commission, value: money(summary.commissionAmount ?? 0, locale), detail: isBn ? "মোট অর্জিত কমিশন" : "Total earned commission" },
-                { label: t.pending, value: formatNumber(summary.pendingCount), detail: isBn ? "দর নির্ধারণ বাকি" : "Awaiting selling rate" },
+                {
+                  label: isBn ? "\u09AE\u09CB\u099F \u09AC\u09BF\u0995\u09CD\u09B0\u09BF\u09A4 \u0995\u09C7\u099C\u09BF" : "Total Kg Sold",
+                  value: `${formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg`,
+                },
+                {
+                  label: isBn ? "\u09AE\u09CB\u099F \u09AC\u09BF\u0995\u09CD\u09B0\u09DF \u09AE\u09C2\u09B2\u09CD\u09AF" : "Total Sales Value",
+                  value: money(summary.grossAmount ?? 0, locale),
+                },
+                {
+                  label: isBn ? "\u09AE\u09CB\u099F \u0995\u09AE\u09BF\u09B6\u09A8" : "Total Commission",
+                  value: money(summary.commissionAmount ?? 0, locale),
+                  highlight: true,
+                },
               ]
             : [
-                { label: t.totalKg, value: `${formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg`, detail: isBn ? "মোট ওজন" : "Total recorded weight" },
-                { label: t.pending, value: formatNumber(summary.pendingCount), detail: isBn ? "দর নির্ধারণ বাকি" : "Awaiting selling rate" },
-                { label: isBn ? "মোট রেকর্ড" : "Total Records", value: formatNumber(summary.totalCount), detail: t.records },
+                {
+                  label: t.totalKg,
+                  value: `${formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg`,
+                },
+                {
+                  label: t.pending,
+                  value: formatNumber(summary.pendingCount),
+                },
+                {
+                  label: isBn ? "\u09AE\u09CB\u099F \u09B0\u09C7\u0995\u09B0\u09CD\u09A1" : "Total Records",
+                  value: formatNumber(summary.totalCount),
+                },
               ]
           ).map((card) => (
             <div key={card.label} className="rounded-xl border border-[#e7e1d5] bg-white p-5 shadow-sm">
               <p className="text-sm text-slate-500">{card.label}</p>
-              <p className="mt-3 text-2xl font-bold tracking-tight">{card.value}</p>
-              <p className="mt-1 text-xs text-slate-400">{card.detail}</p>
+              <p className={`mt-2 text-2xl font-bold tracking-tight ${"highlight" in card && card.highlight ? "text-amber-600" : "text-[#17243a]"}`}>
+                {card.value}
+              </p>
             </div>
           ))}
         </section>
@@ -342,7 +423,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
         </section>
 
         <section className="sales-print-area overflow-hidden rounded-xl border border-[#e7e1d5] bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee9df] px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee9df] px-5 py-4 print:hidden">
             <h2 className="font-bold">{isBn ? "সকল বিক্রয়ের তালিকা" : "All Sales Records"}</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate-500">{formatNumber(summary.totalCount)} {t.records}</span>
@@ -350,7 +431,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
             </div>
           </div>
 
-          {error && <p className="m-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {error && <p className="m-4 rounded-lg bg-red-50 p-3 text-sm text-red-700 print:hidden">{error}</p>}
 
           {loading ? (
             <div className="p-12 text-center text-sm text-slate-500">{t.loading}</div>
@@ -358,28 +439,82 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
             <div className="p-12 text-center text-sm text-slate-500">{t.empty}</div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {canDeleteSale && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee9df] px-4 py-3 print:hidden">
+                  <span className="text-sm font-medium text-slate-600">
+                    {isBn
+                      ? `নির্বাচিত: ${selectedSaleIds.length}টি`
+                      : `Selected: ${selectedSaleIds.length}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={bulkDeleteSales}
+                    disabled={selectedSaleIds.length === 0 || bulkDeleting || deletingSaleId !== null}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {bulkDeleting
+                      ? (isBn ? "মুছে ফেলা হচ্ছে..." : "Deleting...")
+                      : (isBn ? "নির্বাচিত বিক্রয় মুছুন" : "Delete Selected")}
+                  </button>
+                </div>
+              )}
+              <div className="overflow-x-auto print:hidden">
                 <table className="w-full min-w-[1050px] text-left text-sm">
                   <thead className="bg-[#f8f6f0] text-xs text-slate-500">
                     <tr>
-                      {[t.date, t.customer, t.supplier, t.type, t.weight, ...(canViewFinancial ? [t.rate, t.amount, t.commissionCol] : []), t.statusCol, ...(canDeleteSale ? [t.action] : [])].map((heading) => (
-                        <th key={heading} className={`px-4 py-3 font-semibold ${heading === t.action || heading === t.statusCol ? "print:hidden" : ""}`}>{heading}</th>
+                      {canDeleteSale && (
+                        <th className="px-4 py-3 print:hidden">
+                          <input
+                            type="checkbox"
+                            aria-label={isBn ? "সব বিক্রয় নির্বাচন করুন" : "Select all sales"}
+                            checked={sales.length > 0 && sales.every((sale) => selectedSaleIds.includes(sale.id))}
+                            onChange={(event) => {
+                              setSelectedSaleIds(
+                                event.target.checked ? sales.map((sale) => sale.id) : []
+                              );
+                            }}
+                            disabled={bulkDeleting || deletingSaleId !== null}
+                            className="h-4 w-4 cursor-pointer accent-red-600"
+                          />
+                        </th>
+                      )}
+                      {[t.date, t.customer, t.supplier, t.type, t.weight, ...(canViewFinancial ? [t.rate, t.amount, t.commissionCol, t.paikarBalance] : []), t.statusCol, ...(canDeleteSale ? [t.action] : [])].map((heading) => (
+                        <th key={heading} className={`px-4 py-3 font-semibold ${heading === t.action || heading === t.statusCol || heading === t.commissionCol || heading === t.paikarBalance ? "print:hidden" : ""}`}>{heading}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#eee9df]">
                     {sales.map((sale) => (
                       <tr key={sale.id} className="hover:bg-[#fcfbf8]">
+                        {canDeleteSale && (
+                          <td className="px-4 py-4 print:hidden">
+                            <input
+                              type="checkbox"
+                              aria-label={isBn ? "এই বিক্রয় নির্বাচন করুন" : "Select this sale"}
+                              checked={selectedSaleIds.includes(sale.id)}
+                              onChange={(event) => {
+                                setSelectedSaleIds((current) =>
+                                  event.target.checked
+                                    ? [...current, sale.id]
+                                    : current.filter((id) => id !== sale.id)
+                                );
+                              }}
+                              disabled={bulkDeleting || deletingSaleId !== null}
+                              className="h-4 w-4 cursor-pointer accent-red-600"
+                            />
+                          </td>
+                        )}
                         <td className="whitespace-nowrap px-4 py-4">{dateLabel(sale.saleDate, locale)}</td>
                         <td className="px-4 py-4 font-medium">{sale.paikar.name}</td>
                         <td className="px-4 py-4">{sale.bepari.name}</td>
                         <td className="px-4 py-4">{sale.fishType.name}</td>
-                        <td className="whitespace-nowrap px-4 py-4">{formatNumber(sale.totalKg, { maximumFractionDigits: 3 })} kg</td>
+                        <td className="whitespace-nowrap px-4 py-4">{formatNumber(sale.finalWeight ?? sale.totalKg, { maximumFractionDigits: 3 })} kg</td>
                         {canViewFinancial && (
                           <>
                             <td className="whitespace-nowrap px-4 py-4">{sale.ratePerKg == null ? "—" : money(sale.ratePerKg, locale)}</td>
-                            <td className="whitespace-nowrap px-4 py-4 font-medium">{money(sale.grossAmount ?? 0, locale)}</td>
-                            <td className="whitespace-nowrap px-4 py-4 font-medium">{money(sale.commissionAmount ?? 0, locale)}</td>
+                            <td className="whitespace-nowrap px-4 py-4 font-medium">{money(sale.finalTotalAmount ?? sale.grossAmount ?? 0, locale)}</td>
+                            <td className="whitespace-nowrap px-4 py-4 font-medium print:hidden">{money(sale.commissionAmount ?? 0, locale)}</td>
+                            <td className="whitespace-nowrap px-4 py-4 font-semibold print:hidden">{money(paikars.find((paikar) => paikar.id === sale.paikar.id)?.outstanding ?? 0, locale)}</td>
                           </>
                         )}
                         <td className="px-4 py-4 print:hidden">
@@ -402,16 +537,70 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot className="border-t-2 border-[#17243a] bg-[#f8f6f0]">
+                    <tr className="font-bold">
+                      <td colSpan={5} className="px-4 py-4">
+                        {isBn ? "\u09AE\u09CB\u099F" : "TOTAL"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4">
+                        {formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg
+                      </td>
+                      {canViewFinancial && (
+                        <>
+                          <td className="px-4 py-4"></td>
+                          <td className="whitespace-nowrap px-4 py-4">
+                            {money(summary.grossAmount ?? 0, locale)}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee9df] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee9df] px-5 py-4 print:hidden">
                 <p className="text-xs text-slate-500">{t.page} {formatNumber(page)} / {formatNumber(totalPages)}</p>
                 <div className="flex gap-2">
                   <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">{t.previous}</button>
                   <button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">{t.next}</button>
                 </div>
               </div>
+
+              {canViewFinancial && (summary.paikarSummary?.length ?? 0) > 0 && (
+                <section className="hidden print:block mt-8 break-inside-avoid">
+                  <h3 className="mb-3 text-base font-bold text-[#17243a]">
+                    {isBn ? "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u09AD\u09BF\u09A4\u09CD\u09A4\u09BF\u0995 \u09AC\u09BF\u0995\u09CD\u09B0\u09DF \u09B8\u09BE\u09B0\u09B8\u0982\u0995\u09CD\u09B7\u09C7\u09AA" : "Paikar-wise Sales Summary"}
+                  </h3>
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b-2 border-slate-400">
+                        <th className="px-3 py-2">{isBn ? "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u09C7\u09B0 \u09A8\u09BE\u09AE" : "Paikar Name"}</th>
+                        <th className="px-3 py-2">{isBn ? "\u09AE\u09CB\u099F \u09B8\u09C7\u09B2 \u098F\u09A8\u09CD\u099F\u09CD\u09B0\u09BF" : "Total Sale Entries"}</th>
+                        <th className="px-3 py-2">{isBn ? "\u09AE\u09CB\u099F \u0993\u099C\u09A8 (\u0995\u09C7\u099C\u09BF)" : "Total Weight (Kg)"}</th>
+                        <th className="px-3 py-2">{isBn ? "\u09AE\u09CB\u099F \u09AC\u09BF\u0995\u09CD\u09B0\u09DF \u09AE\u09C2\u09B2\u09CD\u09AF" : "Total Sales Value"}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.paikarSummary?.map((item) => (
+                        <tr key={item.id} className="border-b border-slate-200">
+                          <td className="px-3 py-2">{item.name}</td>
+                          <td className="px-3 py-2">{formatNumber(item.count)}</td>
+                          <td className="px-3 py-2">{formatNumber(item.totalKg, { maximumFractionDigits: 3 })} kg</td>
+                          <td className="px-3 py-2">{money(item.totalSales, locale)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="border-t-2 border-[#17243a] bg-[#f8f6f0] font-bold">
+                      <tr>
+                        <td className="px-3 py-3">{isBn ? "\u09B8\u09B0\u09CD\u09AC\u09AE\u09CB\u099F" : "GRAND TOTAL"}</td>
+                        <td className="px-3 py-3">{formatNumber(summary.totalCount)}</td>
+                        <td className="px-3 py-3">{formatNumber(summary.totalKg, { maximumFractionDigits: 3 })} kg</td>
+                        <td className="px-3 py-3">{money(summary.grossAmount ?? 0, locale)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </section>
+              )}
             </>
           )}
         </section>

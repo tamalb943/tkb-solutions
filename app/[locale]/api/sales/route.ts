@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const [sales, total, aggregate, pendingCount] = await Promise.all([
+    const [sales, total, summarySales, pendingCount] = await Promise.all([
       prisma.sale.findMany({
         where,
         include: {
@@ -71,12 +71,16 @@ export async function GET(request: NextRequest) {
         take: pageSize,
       }),
       prisma.sale.count({ where }),
-      prisma.sale.aggregate({
+      prisma.sale.findMany({
         where,
-        _sum: {
+        select: {
           totalKg: true,
+          finalWeight: true,
           grossAmount: true,
+          finalTotalAmount: true,
           commissionAmount: true,
+          paikarId: true,
+          paikar: { select: { id: true, name: true } },
         },
       }),
       prisma.sale.count({
@@ -86,6 +90,47 @@ export async function GET(request: NextRequest) {
         },
       }),
     ]);
+
+    const totalKg = summarySales.reduce(
+      (sum, sale) => sum + Number(sale.finalWeight ?? sale.totalKg ?? 0),
+      0
+    );
+
+    const totalSalesValue = summarySales.reduce(
+      (sum, sale) => sum + Number(sale.finalTotalAmount ?? sale.grossAmount ?? 0),
+      0
+    );
+
+    const totalCommission = summarySales.reduce(
+      (sum, sale) => sum + Number(sale.commissionAmount || 0),
+      0
+    );
+    const paikarGroups = new Map<string, {
+      id: string;
+      name: string;
+      count: number;
+      totalKg: number;
+      totalSales: number;
+    }>();
+
+    for (const sale of summarySales) {
+      const current = paikarGroups.get(sale.paikarId) ?? {
+        id: sale.paikarId,
+        name: sale.paikar.name,
+        count: 0,
+        totalKg: 0,
+        totalSales: 0,
+      };
+
+      current.count += 1;
+      current.totalKg += Number(sale.finalWeight ?? sale.totalKg ?? 0);
+      current.totalSales += Number(sale.finalTotalAmount ?? sale.grossAmount ?? 0);
+
+      paikarGroups.set(sale.paikarId, current);
+    }
+
+    const paikarSummary = Array.from(paikarGroups.values())
+      ;
 
     const pagination = {
       page,
@@ -117,7 +162,7 @@ export async function GET(request: NextRequest) {
           canDeleteSales: false,
         },
         summary: {
-          totalKg: Number(aggregate._sum.totalKg || 0),
+          totalKg: totalKg,
           pendingCount,
           totalCount: total,
         },
@@ -133,9 +178,10 @@ export async function GET(request: NextRequest) {
           user.role === "ADMIN" || user.canDeleteSales === true,
       },
       summary: {
-        totalKg: Number(aggregate._sum.totalKg || 0),
-        grossAmount: Number(aggregate._sum.grossAmount || 0),
-        commissionAmount: Number(aggregate._sum.commissionAmount || 0),
+        totalKg: totalKg,
+        grossAmount: totalSalesValue,
+        commissionAmount: totalCommission,
+        paikarSummary,
         pendingCount,
         totalCount: total,
       },

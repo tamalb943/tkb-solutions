@@ -57,3 +57,80 @@ input::placeholder {
   background: var(--gold-light);
   color: var(--navy);
 }
+
+
+/* TKB Paikar Invoice - A4 Print Design */
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #paikar-invoice-print,
+  #paikar-invoice-print * {
+    visibility: visible !important;
+  }
+
+  #paikar-invoice-print {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 5mm !important;
+    border: 1.5px solid #111827 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 9pt !important;
+  }
+
+  #paikar-invoice-print table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    font-size: 7.5pt !important;
+  }
+
+  #paikar-invoice-print th,
+  #paikar-invoice-print td {
+    border: 1px solid #444444 !important;
+    padding: 3px 2px !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  #paikar-invoice-print thead {
+    display: table-header-group;
+  }
+
+  #paikar-invoice-print tr {
+    break-inside: avoid;
+  }
+
+  #paikar-invoice-print .invoice-print-table-wrap {
+    overflow: visible !important;
+  }
+
+  #paikar-invoice-print .bg-slate-100 {
+    background: #e5e7eb !important;
+  }
+
+  #paikar-invoice-print button {
+    display: none !important;
+  }
+}

@@ -9,11 +9,11 @@ type Paikar = { id: string; name: string; shopName?: string | null; phone?: stri
 type Sale = {
   id: string; saleDate: string; totalKg: number | string; totalBostaWeight: number | string;
   finalWeight: number | string; ratePerKg: number | string; finalTotalAmount: number | string;
-  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string }[];
+  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string }[]; totalBostaPrice?: number | string;
 };
 type Item = {
   id: string; fishName: string; grossWeight: number | string; bostaWeight: number | string;
-  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string }[] } | null;
+  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string }[]; totalBostaPrice?: number | string } | null;
 };
 type Invoice = {
   id: string; invoiceNumber: string; invoiceType: string; status: string;
@@ -70,6 +70,13 @@ const dateText = (value: string) => {
   return `${toBanglaNumber(remaining + 1)} ${months[monthIndex]}, ${toBanglaNumber(banglaYear)} বঙ্গাব্দ`;
 };
 
+const englishDateText = (value: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(value));
 export default function PaikarInvoicesPage() {
   const params = useParams();
   const locale = params.locale as string;
@@ -238,11 +245,105 @@ export default function PaikarInvoicesPage() {
       <style jsx global>{`
         @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap");
         #paikar-invoice-print, #paikar-invoice-print * { font-family: "Noto Sans Bengali", sans-serif !important; }
+        @page {
+          size: A4 portrait;
+          margin: 2mm 6mm;
+        }
+
         @media print {
-          body * { visibility: hidden !important; }
-          #paikar-invoice-print, #paikar-invoice-print * { visibility: visible !important; }
-          #paikar-invoice-print { position: absolute; inset: 0; width: 100%; padding: 24px; background: white; }
-          .no-print { display: none !important; }
+          main {
+            display: block !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+
+          main > div.min-w-0.flex-1 {
+            padding: 0 !important;
+            margin: 0 !important;
+            gap: 0 !important;
+            width: 100% !important;
+          }
+
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            height: auto !important;
+            overflow: visible !important;
+            background: white !important;
+          }
+
+          body * {
+            visibility: hidden !important;
+          }
+
+          #paikar-invoice-print,
+          #paikar-invoice-print * {
+            visibility: visible !important;
+          }
+
+          .invoice-print-overlay {
+            position: static !important;
+            display: block !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: white !important;
+          }
+
+          #paikar-invoice-print {
+            position: relative !important;
+            inset: auto !important;
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            overflow: visible !important;
+            background: white !important;
+          }
+
+          .invoice-print-table-wrap {
+            width: 100% !important;
+            max-width: 100% !important;
+            overflow: visible !important;
+          }
+
+          #paikar-invoice-print table {
+            width: 100% !important;
+            max-width: 100% !important;
+            border-collapse: collapse !important;
+          }
+
+          #paikar-invoice-print table {
+            table-layout: fixed !important;
+            font-size: 8px !important;
+          }
+
+          #paikar-invoice-print thead {
+            display: table-header-group !important;
+          }
+
+          #paikar-invoice-print tbody tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          #paikar-invoice-print tbody tr:nth-child(15n + 16) {
+            break-before: page !important;
+            page-break-before: always !important;
+          }
+
+          #paikar-invoice-print th,
+          #paikar-invoice-print td {
+            padding: 3px 2px !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          .no-print {
+            display: none !important;
+          }
         }
       `}</style>
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
@@ -350,99 +451,102 @@ export default function PaikarInvoicesPage() {
         </div>
       </section>
 
-      {active && <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-3 md:p-8">
+      {active && <div className="invoice-print-overlay fixed inset-0 z-50 overflow-y-auto bg-black/50 p-3 md:p-8">
         <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end gap-2">
           <button onClick={() => window.print()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">{bn ? "প্রিন্ট / PDF" : "Print / Save PDF"}</button>
           <button onClick={() => setActive(null)} className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-700">{bn ? "বন্ধ করুন" : "Close"}</button>
         </div>
-                <article id="paikar-invoice-print" className="mx-auto max-w-4xl bg-white p-6 text-slate-900 shadow-xl md:p-9" style={{ fontFamily: "\"Noto Sans Bengali\", sans-serif" }}>
-          <header className="flex items-start justify-between gap-5 border-b-2 border-slate-800 pb-4">
+                <article id="paikar-invoice-print" className="paikar-invoice-print mx-auto w-full max-w-5xl border-2 border-slate-800 bg-white px-5 py-6 text-slate-950 shadow-xl md:px-8 md:py-8" style={{ fontFamily: "\"Noto Sans Bengali\", sans-serif" }}>
+          <header className="flex items-start justify-between gap-2 border-b-2 border-slate-900 pb-3">
             <div className="min-w-0">
               <h2 className="text-lg font-bold">{active.paikar.name}</h2>
               {active.paikar.shopName && <p className="text-sm">{active.paikar.shopName}</p>}
               {active.paikar.phone && <p className="text-sm">{active.paikar.phone}</p>}
               {active.paikar.address && <p className="text-sm">{active.paikar.address}</p>}
-              <p className="mt-3 text-sm font-semibold">তারিখ: {dateText(active.issuedAt)}</p>
-              <p className="text-xs text-slate-600">মেসার্স তপন কুমার বড়ুয়া</p>
+
             </div>
             <div className="w-52 shrink-0 text-right">
               <h1 className="text-lg font-bold leading-tight">মেসার্স তপন কুমার বড়ুয়া</h1>
-              <p className="mt-1 text-xs text-slate-600">আসাদগঞ্জ, চট্টগ্রাম, বাংলাদেশ</p>
-              <div className="mt-3 ml-auto h-10 w-full border-y border-slate-300"
+              <p className="mt-1 text-base font-bold text-black">২০৯, আসাদগঞ্জ, চট্টগ্রাম</p>
+              <div className="mt-2 ml-auto h-8 w-full border-y border-slate-300"
                 style={{ backgroundImage: "repeating-linear-gradient(90deg,#111 0px,#111 2px,transparent 2px,transparent 4px,#111 4px,#111 5px,transparent 5px,transparent 8px)" }}>
               </div>
               <p className="mt-1 break-all text-xs font-bold">{toBanglaNumber(active.invoiceNumber)}</p>
-              <p className="mt-2 text-sm font-bold">পাইকার বিক্রয় ইনভয়েস</p>
+              <p className="mt-1 text-sm font-bold">পাইকার বিক্রয় ইনভয়েস</p>
               <p className="text-xs text-slate-600">
                 {active.invoiceType === "FULL" ? "সম্পূর্ণ ইনভয়েস" : "আংশিক ইনভয়েস"}
               </p>
             </div>
           </header>
 
-          <div className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-slate-600">
-            <span>ইনভয়েসের তারিখ: <strong className="text-slate-900">{dateText(active.issuedAt)}</strong></span>
-            <span>অবস্থা: <strong className="text-slate-900">{active.status}</strong></span>
+          <div className="mt-1 flex flex-wrap justify-between gap-2 text-base font-semibold text-black">
+            <span>ইনভয়েসের তারিখ: <strong className="text-lg font-bold text-black">{dateText(active.issuedAt)}</strong><span className="ml-2 text-base font-medium">| {englishDateText(active.issuedAt)}</span></span>
+            <span>অবস্থা: <strong className="text-lg font-bold text-black">{active.status}</strong></span>
           </div>
 
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
+          <div className="invoice-print-table-wrap mt-5 overflow-x-auto">
+            <table className="w-full table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-y border-slate-700 text-left">
-                  <th className="px-2 py-2">ক্রমিক</th>
-                  <th className="px-2 py-2">মাছের নাম</th>
-                  <th className="px-2 py-2">মার্কা</th>
-                  <th className="px-2 py-2 text-right">বস্তার সংখ্যা</th>
-                  <th className="px-2 py-2 text-right">মোট ওজন (কেজি)</th>
-                  <th className="px-2 py-2 text-right">বস্তা বাদ (কেজি)</th>
-                  <th className="px-2 py-2 text-right">নিট ওজন (কেজি)</th>
-                  <th className="px-2 py-2 text-right">দর / কেজি</th>
-                  <th className="px-2 py-2 text-right">মোট টাকা</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">ক্রমিক</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">মাছের নাম</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">মার্কা</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">বস্তার সংখ্যা</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">মোট ওজন (কেজি)</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">বস্তা বাদ (কেজি)</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">নিট ওজন (কেজি)</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">দর / কেজি</th>
+                  <th className="border border-slate-700 bg-slate-100 px-1 py-2 text-right font-normal">প্রতি বস্তার দাম</th>
+                  <th className="border border-slate-700 bg-slate-100 px-1 py-2 text-right font-normal">মোট বস্তার দাম</th>
+                  <th className="border border-slate-700 bg-slate-100 px-1 py-2 font-semibold text-right font-normal">মোট টাকা</th>
                 </tr>
               </thead>
               <tbody>
                 {active.items.map((item, index) => (
                   <tr key={item.id} className="border-b border-slate-300">
-                    <td className="px-2 py-2">{toBanglaNumber(index + 1)}</td>
-                    <td className="px-2 py-2">
+                    <td className="border border-slate-500 px-2 py-2">{toBanglaNumber(index + 1)}</td>
+                    <td className="border border-slate-500 px-2 py-2">
                       <strong>{item.fishName}</strong>
-                      <div className="text-[10px] text-slate-500">{dateText(item.saleDate)}</div>
+
                     </td>
-                    <td className="px-2 py-2">{item.sale?.bepari?.name || "—"}</td>
-                    <td className="px-2 py-2 text-right">{toBanglaNumber(item.sale?.bags?.length ?? 0)}</td>
-                    <td className="px-2 py-2 text-right">{qty(item.grossWeight)}</td>
-                    <td className="px-2 py-2 text-right">{qty(item.bostaWeight)}</td>
-                    <td className="px-2 py-2 text-right">{qty(item.netWeight)}</td>
-                    <td className="px-2 py-2 text-right">{money(item.ratePerKg)}</td>
-                    <td className="px-2 py-2 text-right font-semibold">{money(item.totalAmount)}</td>
+                    <td className="border border-slate-500 px-2 py-2">{item.sale?.bepari?.name || "—"}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{toBanglaNumber(item.sale?.bags?.length ?? 0)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.grossWeight)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.bostaWeight)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.netWeight)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{money(item.ratePerKg)}</td>
+                    <td className="border border-slate-500 px-1 py-2 text-xs tabular-nums text-right">{money(item.sale?.bags?.length ? Number(item.sale.totalBostaPrice || 0) / item.sale.bags.length : 0)}</td>
+                    <td className="border border-slate-500 px-1 py-2 text-xs tabular-nums text-right">{money(item.sale?.totalBostaPrice ?? 0)}</td>
+                    <td className="border border-slate-500 px-1 py-2 text-xs font-bold tabular-nums text-right">{money(item.totalAmount)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-6">
+          <div className="mt-5 grid grid-cols-1 gap-3">
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
                 <span>মোট পিস</span>
-                <strong>{toBanglaNumber(active.items.length)}</strong>
+                <strong className="min-w-24 text-right">{toBanglaNumber(active.items.length)}</strong>
               </div>
-              <div className="flex justify-between border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
                 <span>মোট ওজন</span>
-                <strong>{qty(active.items.reduce((sum, item) => sum + Number(item.grossWeight || 0), 0))} kg</strong>
+                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.grossWeight || 0), 0))} kg</strong>
               </div>
-              <div className="flex justify-between border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
                 <span>মোট বস্তা বাদ</span>
-                <strong>{qty(active.items.reduce((sum, item) => sum + Number(item.bostaWeight || 0), 0))} kg</strong>
+                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.bostaWeight || 0), 0))} kg</strong>
               </div>
-              <div className="flex justify-between border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
                 <span>মোট নিট ওজন</span>
-                <strong>{qty(active.items.reduce((sum, item) => sum + Number(item.netWeight || 0), 0))} kg</strong>
+                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.netWeight || 0), 0))} kg</strong>
               </div>
             </div>
 
-            <div className="self-start border-t-2 border-slate-800 pt-3 text-right">
+            <div className="mt-2 flex items-baseline justify-end gap-3 border-t-2 border-slate-800 pt-2 text-right">
               <p className="text-sm text-slate-600">সর্বমোট টাকা</p>
-              <p className="text-2xl font-bold">{money(active.totalAmount)}</p>
+              <p className="text-xl font-bold tabular-nums">{money(active.totalAmount)}</p>
             </div>
           </div>
 
@@ -452,11 +556,11 @@ export default function PaikarInvoicesPage() {
             </p>
           )}
 
-          <div className="mt-16 grid grid-cols-2 gap-12 text-center text-xs">
+          <div className="mt-12 grid grid-cols-2 gap-12 text-center text-xs">
             <div className="border-t border-slate-500 pt-2">গ্রহণকারীর স্বাক্ষর</div>
             <div className="border-t border-slate-500 pt-2">অনুমোদিত স্বাক্ষর</div>
           </div>
-          <p className="mt-8 text-center text-xs text-slate-500">ধন্যবাদ</p>
+          <p className="mt-3 text-center text-xs text-slate-500">ধন্যবাদ</p>
         </article>
       </div>}
     </div>
