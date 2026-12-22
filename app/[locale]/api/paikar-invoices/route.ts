@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
               sale: {
                 include: {
                   bepari: { select: { id: true, name: true } },
-                  bags: { select: { id: true } },
+                  bags: { select: { id: true, bagNumber: true, weightKg: true, indicator: true }, orderBy: { bagNumber: "asc" } },
                 },
               },
             },
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
         include: {
           fishType: { select: { name: true } },
           bepari: { select: { id: true, name: true } },
-                  bags: { select: { id: true } },
+                  bags: { select: { id: true, bagNumber: true, weightKg: true, indicator: true }, orderBy: { bagNumber: "asc" } },
           paikarInvoiceItems: { include: { invoice: { select: { status: true, deletedAt: true } } } },
         },
         orderBy: { saleDate: "asc" },
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
         include: {
           fishType: { select: { name: true } },
           bepari: { select: { id: true, name: true } },
-                  bags: { select: { id: true } },
+                  bags: { select: { id: true, bagNumber: true, weightKg: true, indicator: true }, orderBy: { bagNumber: "asc" } },
           paikarInvoiceItems: { include: { invoice: { select: { status: true, deletedAt: true } } } },
         },
       });
@@ -182,7 +182,7 @@ export async function POST(request: NextRequest) {
               sale: {
                 include: {
                   bepari: { select: { id: true, name: true } },
-                  bags: { select: { id: true } },
+                  bags: { select: { id: true, bagNumber: true, weightKg: true, indicator: true }, orderBy: { bagNumber: "asc" } },
                 },
               },
             },

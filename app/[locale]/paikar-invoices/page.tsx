@@ -9,11 +9,11 @@ type Paikar = { id: string; name: string; shopName?: string | null; phone?: stri
 type Sale = {
   id: string; saleDate: string; totalKg: number | string; totalBostaWeight: number | string;
   finalWeight: number | string; ratePerKg: number | string; finalTotalAmount: number | string;
-  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string }[]; totalBostaPrice?: number | string;
+  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string;
 };
 type Item = {
   id: string; fishName: string; grossWeight: number | string; bostaWeight: number | string;
-  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string }[]; totalBostaPrice?: number | string } | null;
+  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string } | null;
 };
 type Invoice = {
   id: string; invoiceNumber: string; invoiceType: string; status: string;
@@ -488,10 +488,9 @@ export default function PaikarInvoicesPage() {
             <table className="w-full table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-y border-slate-700 text-left">
-                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">ক্রমিক</th>
+                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">বস্তার সংখ্যা</th>
                   <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">মাছের নাম</th>
                   <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold font-normal">মার্কা</th>
-                  <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">বস্তার সংখ্যা</th>
                   <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">মোট ওজন (কেজি)</th>
                   <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">বস্তা বাদ (কেজি)</th>
                   <th className="border border-slate-700 bg-slate-100 px-2 py-2 font-semibold text-right font-normal">নিট ওজন (কেজি)</th>
@@ -504,15 +503,20 @@ export default function PaikarInvoicesPage() {
               <tbody>
                 {active.items.map((item, index) => (
                   <tr key={item.id} className="border-b border-slate-300">
-                    <td className="border border-slate-500 px-2 py-2">{toBanglaNumber(index + 1)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-right">{toBanglaNumber(item.sale?.bags?.length ?? 0)}</td>
                     <td className="border border-slate-500 px-2 py-2">
                       <strong>{item.fishName}</strong>
 
                     </td>
                     <td className="border border-slate-500 px-2 py-2">{item.sale?.bepari?.name || "—"}</td>
-                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{toBanglaNumber(item.sale?.bags?.length ?? 0)}</td>
                     <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.grossWeight)}</td>
-                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.bostaWeight)}</td>
+                    <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{item.sale?.bags?.length
+                      ? item.sale.bags
+                          .slice()
+                          .sort((a, b) => a.bagNumber - b.bagNumber)
+                          .map((bag) => `${qty(bag.weightKg)}${bag.indicator ? ` (${bag.indicator})` : ""}`)
+                          .join(", ")
+                      : qty(item.bostaWeight)}</td>
                     <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{qty(item.netWeight)}</td>
                     <td className="border border-slate-500 px-2 py-2 text-base font-semibold tabular-nums text-right">{money(item.ratePerKg)}</td>
                     <td className="border border-slate-500 px-1 py-2 text-xs tabular-nums text-right">{money(item.sale?.bags?.length ? Number(item.sale.totalBostaPrice || 0) / item.sale.bags.length : 0)}</td>
@@ -525,22 +529,22 @@ export default function PaikarInvoicesPage() {
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-3">
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
-                <span>মোট পিস</span>
-                <strong className="min-w-24 text-right">{toBanglaNumber(active.items.length)}</strong>
+            <div className="space-y-2 text-sm flex flex-col items-end">
+              <div className="flex items-center justify-start gap-3 border-b border-slate-200 pb-1 w-fit">
+                <span>মোট বস্তার সংখ্যা</span>
+                <strong className="text-left">{toBanglaNumber(active.items.reduce((sum, item) => sum + (item.sale?.bags?.length ?? 0), 0))}</strong>
               </div>
-              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-3 border-b border-slate-200 pb-1 w-fit">
                 <span>মোট ওজন</span>
-                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.grossWeight || 0), 0))} kg</strong>
+                <strong className="text-left">{qty(active.items.reduce((sum, item) => sum + Number(item.grossWeight || 0), 0))} kg</strong>
               </div>
-              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-3 border-b border-slate-200 pb-1 w-fit">
                 <span>মোট বস্তা বাদ</span>
-                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.bostaWeight || 0), 0))} kg</strong>
+                <strong className="text-left">{qty(active.items.reduce((sum, item) => sum + Number(item.bostaWeight || 0), 0))} kg</strong>
               </div>
-              <div className="flex items-center justify-start gap-8 border-b border-slate-200 pb-1">
+              <div className="flex items-center justify-start gap-3 border-b border-slate-200 pb-1 w-fit">
                 <span>মোট নিট ওজন</span>
-                <strong className="min-w-24 text-right">{qty(active.items.reduce((sum, item) => sum + Number(item.netWeight || 0), 0))} kg</strong>
+                <strong className="text-left">{qty(active.items.reduce((sum, item) => sum + Number(item.netWeight || 0), 0))} kg</strong>
               </div>
             </div>
 

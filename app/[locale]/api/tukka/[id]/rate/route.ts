@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/permissions";
 import { getCommissionFallback, isLalIchaFishType } from "@/lib/commission";
@@ -63,9 +63,32 @@ export async function PATCH(
     const bepariId = body.bepariId ?? sale.bepariId;
     const fishTypeId = body.fishTypeId ?? sale.fishTypeId;
 
-    const weights = body.bags !== undefined
-      ? (Array.isArray(body.bags) ? body.bags.map(Number) : [])
-      : sale.bags.map((bag) => Number(bag.weightKg));
+    const bagEntries: { weight: number; indicator: string }[] = body.bags !== undefined
+      ? (Array.isArray(body.bags)
+          ? body.bags.map((value: unknown) => {
+              if (typeof value === "object" && value !== null) {
+                const entry = value as { weight?: unknown; indicator?: unknown };
+                return {
+                  weight: Number(entry.weight),
+                  indicator: typeof entry.indicator === "string" ? entry.indicator.toUpperCase() : "B",
+                };
+              }
+              return { weight: Number(value), indicator: "B" };
+            })
+          : [])
+      : sale.bags.map((bag) => ({
+          weight: Number(bag.weightKg),
+          indicator: bag.indicator || "B",
+        }));
+
+    const weights = bagEntries.map((bag) => bag.weight);
+
+    if (bagEntries.some((bag) => !["B", "P", "K"].includes(bag.indicator))) {
+      return NextResponse.json(
+        { error: "Each bag indicator must be B, P or K." },
+        { status: 400 }
+      );
+    }
 
     if (
       weights.length === 0 ||
@@ -180,6 +203,7 @@ export async function PATCH(
       bags: sale.bags.map((bag) => ({
         bagNumber: bag.bagNumber,
         weightKg: Number(bag.weightKg),
+        indicator: bag.indicator,
       })),
       totalKg: Number(sale.totalKg),
       totalBostaWeight: Number(sale.totalBostaWeight),
@@ -212,9 +236,10 @@ export async function PATCH(
           isComplete: true,
           bags: {
             deleteMany: {},
-            create: weights.map((weight: number, index: number) => ({
+            create: bagEntries.map((bag, index) => ({
               bagNumber: index + 1,
-              weightKg: weight,
+              weightKg: bag.weight,
+              indicator: bag.indicator,
             })),
           },
         },
@@ -238,9 +263,10 @@ export async function PATCH(
             paikarId,
             bepariId,
             fishTypeId,
-            bags: weights.map((weight: number, index: number) => ({
+            bags: bagEntries.map((bag, index) => ({
               bagNumber: index + 1,
-              weightKg: weight,
+              weightKg: bag.weight,
+              indicator: bag.indicator,
             })),
             totalKg,
             totalBostaWeight,
@@ -307,10 +333,10 @@ export async function DELETE(
       );
     }
 
-    if (sale.dailyTukka.isClosed) {
+    if (sale.dailyTukka.isClosed && auth.user?.role !== "ADMIN") {
       return NextResponse.json(
-        { error: "This Tukka day is closed. Sale cannot be deleted." },
-        { status: 409 }
+        { error: "Only Admin can delete a sale from a closed business day." },
+        { status: 403 }
       );
     }
 
@@ -354,6 +380,7 @@ export async function DELETE(
       bags: sale.bags.map((bag) => ({
         bagNumber: bag.bagNumber,
         weightKg: Number(bag.weightKg),
+        indicator: bag.indicator,
       })),
     };
 
@@ -394,3 +421,4 @@ export async function DELETE(
     );
   }
 }
+

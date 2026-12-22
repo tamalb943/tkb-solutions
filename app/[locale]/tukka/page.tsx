@@ -7,6 +7,7 @@ import AppSidebar from "@/components/layout/app-sidebar";
 
 type Person = { id: string; name: string };
 type Fish = { id: string; name: string };
+type BagInput = { weight: string; indicator: "B" | "P" | "K" };
 
 type Sale = {
   id: string;
@@ -23,7 +24,7 @@ type Sale = {
   paikar: Person;
   bepari: Person;
   fishType: Fish;
-  bags: Array<{ id: string; bagNumber: number; weightKg: number | string }>;
+  bags: Array<{ id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }>;
 };
 
 type DailyData = {
@@ -196,7 +197,7 @@ export default function TukkaPage() {
   const [paikars, setPaikars] = useState<Person[]>([]);
   const [beparis, setBeparis] = useState<Person[]>([]);
   const [fishTypes, setFishTypes] = useState<Fish[]>([]);
-  const [bags, setBags] = useState([""]);
+  const [bags, setBags] = useState<BagInput[]>([{ weight: "", indicator: "B" }]);
   const [paikarId, setPaikarId] = useState("");
   const [bepariId, setBepariId] = useState("");
   const [fishTypeId, setFishTypeId] = useState("");
@@ -310,7 +311,7 @@ export default function TukkaPage() {
     e.preventDefault();
     setError("");
 
-    if (!paikarId || !bepariId || !fishTypeId || bags.some((bag) => !bag || Number(bag) <= 0)) {
+    if (!paikarId || !bepariId || !fishTypeId || bags.some((bag) => !bag.weight || Number(bag.weight) <= 0 || !["B", "P", "K"].includes(bag.indicator))) {
       setError(t.required);
       return;
     }
@@ -330,7 +331,7 @@ export default function TukkaPage() {
           paikarId,
           bepariId,
           fishTypeId,
-          bags,
+          bags: bags.map((bag) => ({ weight: bag.weight, indicator: bag.indicator })),
           ratePerKg: rate,
           totalBostaWeight,
           totalBostaPrice,
@@ -343,7 +344,7 @@ export default function TukkaPage() {
       setPaikarId("");
       setBepariId("");
       setFishTypeId("");
-      setBags([""]);
+      setBags([{ weight: "", indicator: "B" }]);
       setRate("");
       setTotalBostaWeight("0");
       setTotalBostaPrice("0");
@@ -620,8 +621,8 @@ export default function TukkaPage() {
 
             <div className="space-y-3">
               <h3 className="font-medium text-[#17243a]">{t.bags}</h3>
-              {bags.map((weight, index) => (
-                <div key={index} className="flex gap-2">
+              {bags.map((bag, index) => (
+                <div key={index} className="flex items-end gap-2">
                   <div className="flex-1">
                     <label className="mb-1 block text-xs text-slate-500">{t.bag} {index + 1}</label>
                     <input
@@ -629,23 +630,35 @@ export default function TukkaPage() {
                       type="number"
                       min="0.001"
                       step="0.001"
-                      value={weight}
-                      onChange={(e) => setBags((current) => current.map((item, i) => i === index ? e.target.value : item))}
+                      value={bag.weight}
+                      onChange={(e) => setBags((current) => current.map((item, i) => i === index ? { ...item, weight: e.target.value } : item))}
                       required
                     />
                   </div>
+                  <div className="w-24">
+                    <label className="mb-1 block text-xs text-slate-500">{isBn ? "ধরন" : "Type"}</label>
+                    <select
+                      className={inputClass}
+                      value={bag.indicator}
+                      onChange={(e) => setBags((current) => current.map((item, i) => i === index ? { ...item, indicator: e.target.value as BagInput["indicator"] } : item))}
+                    >
+                      <option value="B">B</option>
+                      <option value="P">P</option>
+                      <option value="K">K</option>
+                    </select>
+                  </div>
                   {bags.length > 1 && (
-                    <button type="button" onClick={() => setBags((current) => current.filter((_, i) => i !== index))} className="mt-6 rounded-lg border border-red-200 px-3 text-sm text-red-600">
+                    <button type="button" onClick={() => setBags((current) => current.filter((_, i) => i !== index))} className="rounded-lg border border-red-200 px-3 py-3 text-sm text-red-600">
                       {t.removeBag}
                     </button>
                   )}
                 </div>
               ))}
-              <button type="button" onClick={() => setBags((current) => [...current, ""])} className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">
+              <button type="button" onClick={() => setBags((current) => [...current, { weight: "", indicator: "B" }])} className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50">
                 + {t.addBag}
               </button>
               <p className="text-sm font-semibold text-[#17243a]">
-                {isBn ? "মোট ওজন" : "Total Weight"}: {bags.reduce((sum, value) => sum + (Number(value) || 0), 0).toLocaleString(isBn ? "bn-BD" : "en-IN")} kg
+                {isBn ? "মোট ওজন" : "Total Weight"}: {bags.reduce((sum, bag) => sum + (Number(bag.weight) || 0), 0).toLocaleString(isBn ? "bn-BD" : "en-IN")} kg
               </p>
             </div>
 
@@ -683,12 +696,12 @@ export default function TukkaPage() {
 
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               {isBn ? "মাপা মোট ওজন" : "Measured Weight"}:{" "}
-              {bags.reduce((sum, value) => sum + (Number(value) || 0), 0).toLocaleString(isBn ? "bn-BD" : "en-IN")} kg
+              {bags.reduce((sum, bag) => sum + (Number(bag.weight) || 0), 0).toLocaleString(isBn ? "bn-BD" : "en-IN")} kg
               {" · "}
               {isBn ? "বস্তার ওজন বাদে" : "After Bosta Deduction"}:{" "}
               {Math.max(
                 0,
-                bags.reduce((sum, value) => sum + (Number(value) || 0), 0) -
+                bags.reduce((sum, bag) => sum + (Number(bag.weight) || 0), 0) -
                 (Number(totalBostaWeight) || 0)
               ).toLocaleString(isBn ? "bn-BD" : "en-IN")} kg
             </div>
@@ -716,7 +729,7 @@ export default function TukkaPage() {
                     setPaikarId("");
                     setBepariId("");
                     setFishTypeId("");
-                    setBags([""]);
+                    setBags([{ weight: "", indicator: "B" }]);
                     setRate("");
                     setTotalBostaWeight("0");
                     setTotalBostaPrice("0");
@@ -825,8 +838,11 @@ export default function TukkaPage() {
                             setFishTypeId(sale.fishType.id);
                             setBags(
                               sale.bags.length
-                                ? sale.bags.sort((a, b) => a.bagNumber - b.bagNumber).map((bag) => String(bag.weightKg))
-                                : [String(sale.totalKg)]
+                                ? sale.bags.sort((a, b) => a.bagNumber - b.bagNumber).map((bag) => ({
+                                  weight: String(bag.weightKg),
+                                  indicator: (bag.indicator || "B") as BagInput["indicator"],
+                                }))
+                                : [{ weight: String(sale.totalKg), indicator: "B" as const }]
                             );
                             setRate(sale.ratePerKg == null ? "" : String(sale.ratePerKg));
                             setTotalBostaWeight(String(sale.totalBostaWeight ?? 0));
@@ -873,7 +889,7 @@ export default function TukkaPage() {
                                 setPaikarId("");
                                 setBepariId("");
                                 setFishTypeId("");
-                                setBags([""]);
+                                setBags([{ weight: "", indicator: "B" }]);
                                 setRate("");
                                 setTotalBostaWeight("0");
                                 setTotalBostaPrice("0");

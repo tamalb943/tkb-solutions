@@ -1,0 +1,2 @@
+ALTER TABLE "SaleBag"
+ADD COLUMN "indicator" VARCHAR(1) NOT NULL DEFAULT 'B';

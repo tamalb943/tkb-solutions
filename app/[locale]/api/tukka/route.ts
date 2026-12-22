@@ -67,7 +67,7 @@ export async function GET(request: Request) {
               select: { id: true, name: true },
             },
             bags: {
-              select: { id: true, bagNumber: true, weightKg: true },
+              select: { id: true, bagNumber: true, weightKg: true, indicator: true },
               orderBy: { bagNumber: "asc" },
             },
           },
@@ -149,7 +149,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid date" }, { status: 400 });
     }
 
-    const weights = body.bags.map((value: unknown) => Number(value));
+    const bagEntries: { weight: number; indicator: string }[] = body.bags.map((value: unknown) => {
+      if (typeof value === "object" && value !== null) {
+        const entry = value as { weight?: unknown; indicator?: unknown };
+        return {
+          weight: Number(entry.weight),
+          indicator: typeof entry.indicator === "string" ? entry.indicator.toUpperCase() : "B",
+        };
+      }
+      return { weight: Number(value), indicator: "B" };
+    });
+
+    if (bagEntries.some((bag) =>
+      !Number.isFinite(bag.weight) || bag.weight <= 0 ||
+      !["B", "P", "K"].includes(bag.indicator)
+    )) {
+      return NextResponse.json(
+        { error: "Each bag needs a valid weight and B, P or K indicator." },
+        { status: 400 }
+      );
+    }
+
+    const weights = bagEntries.map((bag) => bag.weight);
 
     if (weights.some((weight: number) => !Number.isFinite(weight) || weight <= 0)) {
       return NextResponse.json(
@@ -230,7 +251,7 @@ export async function POST(request: Request) {
 
     if (daily.isClosed) {
       return NextResponse.json(
-        { error: "This daily Tukka is closed. Ask an administrator to reopen it." },
+        { error: "This business day is permanently closed. New sales cannot be added." },
         { status: 403 }
       );
     }
@@ -285,9 +306,10 @@ export async function POST(request: Request) {
         isComplete: rate !== null,
         createdById: user.id,
         bags: {
-          create: weights.map((weight: number, index: number) => ({
+          create: bagEntries.map((bag, index) => ({
             bagNumber: index + 1,
-            weightKg: weight,
+            weightKg: bag.weight,
+            indicator: bag.indicator,
           })),
         },
       },
