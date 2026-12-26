@@ -83,9 +83,9 @@ export async function PATCH(
 
     const weights = bagEntries.map((bag) => bag.weight);
 
-    if (bagEntries.some((bag) => !["B", "P", "K"].includes(bag.indicator))) {
+    if (bagEntries.some((bag) => !["B", "P", "K", "H", "T"].includes(bag.indicator))) {
       return NextResponse.json(
-        { error: "Each bag indicator must be B, P or K." },
+        { error: "Each bag indicator must be B, P, K, H or T." },
         { status: 400 }
       );
     }

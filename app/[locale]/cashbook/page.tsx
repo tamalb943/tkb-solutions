@@ -19,6 +19,8 @@ type Summary = {
   openingBalance: number;
   income: number;
   expenses: number;
+  todayIncome: number;
+  todayExpenses: number;
   closingBalance: number;
   entries: Entry[];
 };
@@ -84,8 +86,8 @@ function englishDate(dateValue: string) {
   });
 }
 function today() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const date = new Date(Date.now() + 6 * 60 * 60 * 1000);
+  return date.toISOString().slice(0, 10);
 }
 
 export default function CashbookPage() {
@@ -115,8 +117,11 @@ export default function CashbookPage() {
   const [openingSaving, setOpeningSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
 
   const money = (value: number | string) =>
     `৳${Number(value || 0).toLocaleString(bn ? "bn-BD" : "en-US", {
@@ -310,6 +315,40 @@ export default function CashbookPage() {
       setError(err instanceof Error ? err.message : "Unable to delete entry.");
     }
   }
+  async function deleteSelectedEntries() {
+    const ids = selectedEntryIds.filter((id) =>
+      filteredEntries.some((entry) => entry.id === id)
+    );
+
+    if (!ids.length || bulkDeleting) return;
+
+    if (!window.confirm(`Delete ${ids.length} selected Cashbook transaction(s)?`)) return;
+
+    setBulkDeleting(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/${locale}/api/cashbook?ids=${encodeURIComponent(ids.join(","))}`,
+        { method: "DELETE" }
+      );
+
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Unable to delete selected entries.");
+      }
+
+      setSelectedEntryIds([]);
+      setMessage(`${result.deletedCount} transaction(s) deleted.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete selected entries.");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
   function formatEntryDescription(description: string) {
     if (!bn) return description;
 
@@ -347,13 +386,13 @@ export default function CashbookPage() {
       color: "text-[#17243a]",
     },
     {
-      label: bn ? "মোট নগদ আয়" : "Cash Received",
-      value: summary?.income || 0,
+      label: bn ? "\u0986\u099C\u0995\u09C7\u09B0 \u09A8\u0997\u09A6 \u0986\u09DF" : "Today's Cash Income",
+      value: summary?.todayIncome || 0,
       color: "text-emerald-700",
     },
     {
-      label: bn ? "মোট নগদ খরচ" : "Cash Expenses",
-      value: summary?.expenses || 0,
+      label: bn ? "\u0986\u099C\u0995\u09C7\u09B0 \u09A8\u0997\u09A6 \u0996\u09B0\u099A" : "Today's Cash Expenses",
+      value: summary?.todayExpenses || 0,
       color: "text-red-600",
     },
     {
@@ -629,7 +668,33 @@ export default function CashbookPage() {
                 {bn ? "এই তারিখে কোনো লেনদেন পাওয়া যায়নি" : "No transactions found for these dates"}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={filteredEntries.length > 0 && filteredEntries.every((entry) => selectedEntryIds.includes(entry.id))}
+                    onChange={(e) => setSelectedEntryIds((current) =>
+                      e.target.checked
+                        ? Array.from(new Set([...current, ...filteredEntries.map((entry) => entry.id)]))
+                        : current.filter((id) => !filteredEntries.some((entry) => entry.id === id))
+                    )}
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  {bn ? "সব নির্বাচন করুন" : "Select all"}
+                </label>
+                {userRole === "ADMIN" && (
+                  <button
+                    type="button"
+                    onClick={deleteSelectedEntries}
+                    disabled={bulkDeleting || !selectedEntryIds.some((id) => filteredEntries.some((entry) => entry.id === id))}
+                    className="rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+                  >
+                    {bulkDeleting ? "Deleting..." : `Delete selected (${selectedEntryIds.filter((id) => filteredEntries.some((entry) => entry.id === id)).length})`}
+                  </button>
+                )}
+              </div>
+              <div className="max-h-[620px] overflow-auto rounded-lg">
                 <table className="w-full min-w-[760px] table-fixed text-left text-sm">
                   <colgroup>
                     <col className="w-[112px]" />
@@ -639,7 +704,8 @@ export default function CashbookPage() {
                     {userRole === "ADMIN" && <col className="w-[135px]" />}
                   </colgroup>
                   <thead>
-                    <tr className="border-b border-[#e7e1d5] text-xs text-slate-500">
+                    <tr className="sticky top-0 z-10 border-b border-[#e7e1d5] bg-white text-xs text-slate-500">
+                      <th className="px-2 pb-3"></th>
                       <th className="pb-3 px-2">{bn ? "তারিখ" : "Date"}</th>
                       <th className="pb-3 px-2">{bn ? "বিবরণ" : "Description"}</th>
                       <th className="pb-3 px-2">{bn ? "ধরন" : "Type"}</th>
@@ -650,6 +716,19 @@ export default function CashbookPage() {
                   <tbody>
                     {filteredEntries.map((entry) => (
                       <tr key={entry.id} className="border-b border-[#eee9df] last:border-0">
+                        <td className="px-2 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedEntryIds.includes(entry.id)}
+                            onChange={(e) => setSelectedEntryIds((current) =>
+                              e.target.checked
+                                ? [...current, entry.id]
+                                : current.filter((id) => id !== entry.id)
+                            )}
+                            aria-label={`Select transaction ${entry.description}`}
+                            className="h-4 w-4 accent-red-600"
+                          />
+                        </td>
                         <td className="py-3 px-2 whitespace-nowrap text-slate-600">
                           {new Date(entry.entryDate).toLocaleDateString(bn ? "bn-BD" : "en-GB")}
                         </td>
@@ -698,6 +777,7 @@ export default function CashbookPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
         </section>

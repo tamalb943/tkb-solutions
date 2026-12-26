@@ -264,47 +264,232 @@ export async function DELETE(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const user = await getCurrentUserProfile();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
-      return NextResponse.json({ error: "Only Admin and Management can restore invoices." }, { status: 403 });
+
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
     }
+
+    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
+      return NextResponse.json(
+        { error: "Only Admin and Management can restore invoices." },
+        { status: 403 }
+      );
+    }
+
     const invoiceId = new URL(request.url).searchParams.get("id");
-    if (!invoiceId) return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 });
 
-    const result = await prisma.$transaction(async (tx) => {
-      const invoice = await tx.paikarInvoice.findUnique({
-        where: { id: invoiceId },
-        include: { items: { select: { saleId: true } } },
-      });
-      if (!invoice || !invoice.deletedAt) throw new Error("TRASH_INVOICE_NOT_FOUND");
-      const saleIds = invoice.items.map((item) => item.saleId);
-      const conflicts = await tx.paikarInvoiceItem.findMany({
-        where: { saleId: { in: saleIds }, invoice: { deletedAt: null, status: { not: "VOID" } } },
-        select: { saleId: true },
-      });
-      if (conflicts.length > 0) throw new Error("SALES_ALREADY_INVOICED");
+    if (!invoiceId) {
+      return NextResponse.json(
+        { error: "Invoice ID is required." },
+        { status: 400 }
+      );
+    }
 
-      await tx.paikarInvoice.update({ where: { id: invoiceId }, data: { deletedAt: null, deletedById: null } });
-      await tx.auditLog.create({
-        data: {
-          userId: user.id,
-          action: "RESTORE",
-          entity: "PaikarInvoice",
-          entityId: invoice.id,
-          description: `Paikar invoice ${invoice.invoiceNumber} restored from Trash`,
-          oldData: { deletedAt: invoice.deletedAt.toISOString() },
-          newData: { invoiceNumber: invoice.invoiceNumber, saleIds },
-        },
-      });
-      return { invoiceNumber: invoice.invoiceNumber };
-    }, { isolationLevel: "Serializable" });
-    return NextResponse.json({ success: true, ...result });
+    let result: { invoiceNumber: string } | null = null;
+
+    // Retry serialization conflicts caused by concurrent operations.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        result = await prisma.$transaction(
+          async (tx) => {
+            const invoice = await tx.paikarInvoice.findUnique({
+              where: { id: invoiceId },
+              include: {
+                items: {
+                  select: { saleId: true },
+                },
+              },
+            });
+
+            if (!invoice || !invoice.deletedAt) {
+              throw new Error("TRASH_INVOICE_NOT_FOUND");
+            }
+
+            const saleIds = [
+              ...new Set(invoice.items.map((item) => item.saleId)),
+            ];
+
+            if (saleIds.length > 0) {
+              const conflicts = await tx.paikarInvoiceItem.findMany({
+                where: {
+                  saleId: { in: saleIds },
+                  invoiceId: { not: invoice.id },
+                  invoice: {
+                    deletedAt: null,
+                    status: { not: "VOID" },
+                  },
+                },
+                select: {
+                  saleId: true,
+                  invoice: {
+                    select: {
+                      invoiceNumber: true,
+                    },
+                  },
+                },
+              });
+
+              if (conflicts.length > 0) {
+                const invoiceNumbers = [
+                  ...new Set(
+                    conflicts.map((item) => item.invoice.invoiceNumber)
+                  ),
+                ];
+
+                throw new Error(
+                  `SALES_ALREADY_INVOICED:${invoiceNumbers.join(", ")}`
+                );
+              }
+            }
+
+            const restored = await tx.paikarInvoice.updateMany({
+              where: {
+                id: invoice.id,
+                deletedAt: { not: null },
+              },
+              data: {
+                deletedAt: null,
+                deletedById: null,
+              },
+            });
+
+            if (restored.count !== 1) {
+              throw new Error("RESTORE_STATE_CHANGED");
+            }
+
+            await tx.auditLog.create({
+              data: {
+                userId: user.id,
+                action: "RESTORE",
+                entity: "PaikarInvoice",
+                entityId: invoice.id,
+                description:
+                  `Paikar invoice ${invoice.invoiceNumber} restored from Trash`,
+                oldData: {
+                  deletedAt: invoice.deletedAt.toISOString(),
+                },
+                newData: {
+                  invoiceNumber: invoice.invoiceNumber,
+                  saleIds,
+                },
+              },
+            });
+
+            return {
+              invoiceNumber: invoice.invoiceNumber,
+            };
+          },
+          {
+            isolationLevel: "Serializable",
+          }
+        );
+
+        break;
+      } catch (error) {
+        const code =
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error
+            ? (error as { code?: string }).code
+            : undefined;
+
+        if (code === "P2034" && attempt < 3) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, 150 * attempt)
+          );
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    if (!result) {
+      throw new Error("RESTORE_RETRY_EXHAUSTED");
+    }
+
+    return NextResponse.json({
+      success: true,
+      ...result,
+    });
+
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message === "TRASH_INVOICE_NOT_FOUND") return NextResponse.json({ error: "Trashed invoice not found" }, { status: 404 });
-    if (message === "SALES_ALREADY_INVOICED") return NextResponse.json({ error: "One or more sales are already linked to another active invoice. Resolve the conflict before restoring." }, { status: 409 });
-    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") return NextResponse.json({ error: "Another invoice operation changed the selected sales. Refresh and try again." }, { status: 409 });
-    console.error("Paikar invoice PATCH error:", error);
-    return NextResponse.json({ error: "Failed to restore Paikar invoice" }, { status: 500 });
+    const message =
+      error instanceof Error ? error.message : "";
+
+    if (message === "TRASH_INVOICE_NOT_FOUND") {
+      return NextResponse.json(
+        { error: "Trashed invoice not found. Refresh the page." },
+        { status: 404 }
+      );
+    }
+
+    if (message.startsWith("SALES_ALREADY_INVOICED:")) {
+      const invoiceNumbers = message.split(":")[1];
+
+      return NextResponse.json(
+        {
+          error:
+            `Cannot restore this invoice because some sales are already included in active invoice(s): ${invoiceNumbers}. Resolve those invoice conflicts first.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (message === "RESTORE_STATE_CHANGED") {
+      return NextResponse.json(
+        { error: "The invoice changed during restoration. Refresh and try again." },
+        { status: 409 }
+      );
+    }
+
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error
+    ) {
+      const code = (error as { code?: string }).code;
+
+      if (code === "P2034") {
+        return NextResponse.json(
+          {
+            error:
+              "The database is busy with another invoice operation. Refresh and try again.",
+          },
+          { status: 409 }
+        );
+      }
+
+      if (code === "P2003") {
+        return NextResponse.json(
+          {
+            error:
+              "A related accounting record prevents restoration. No changes were made.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+        console.error("Paikar invoice PATCH error:", {
+      message,
+      code:
+        typeof error === "object" && error !== null && "code" in error
+          ? (error as { code?: string }).code
+          : undefined,
+      meta:
+        typeof error === "object" && error !== null && "meta" in error
+          ? (error as { meta?: unknown }).meta
+          : undefined,
+      error,
+    });
+
+    return NextResponse.json(
+      { error: "Failed to restore Paikar invoice. Check the server error log." },
+      { status: 500 }
+    );
   }
 }

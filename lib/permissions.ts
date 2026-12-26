@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getCurrentUserProfile } from "@/lib/auth";
 
 export type PermissionKey =
@@ -12,7 +12,6 @@ export type PermissionKey =
   | "canEditBeparis"
   | "canDeleteBeparis"
   | "canAddPaikars"
-  | "canManageGoods"
   | "canAddSales"
   | "canEditSales"
   | "canDeleteSales"

@@ -271,14 +271,12 @@ export async function DELETE(request: NextRequest) {
     await prisma.$transaction(async (tx) => {
       const paikar = await tx.paikar.findUnique({ where: { id } });
       if (!paikar) throw new Error("PAIKAR_NOT_FOUND");
-
-      const [salesCount, receiptsCount, paymentsCount] = await Promise.all([
+      const [salesCount, paymentsCount] = await Promise.all([
         tx.sale.count({ where: { paikarId: id } }),
-        tx.goodsReceipt.count({ where: { paikarId: id } }),
         tx.paikarPayment.count({ where: { paikarId: id } }),
       ]);
 
-      if (salesCount > 0 || receiptsCount > 0 || paymentsCount > 0) {
+      if (salesCount > 0 || paymentsCount > 0) {
         throw new Error("PAIKAR_HAS_HISTORY");
       }
 

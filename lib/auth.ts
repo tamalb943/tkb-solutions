@@ -1,4 +1,4 @@
-﻿import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 
 export async function getCurrentUserProfile() {
@@ -15,6 +15,10 @@ export async function getCurrentUserProfile() {
   const authFinished = performance.now();
 
   if (error || !user) {
+    console.error("[AUTH DEBUG] Supabase user missing:", {
+      hasUser: !!user,
+      error: error?.message ?? null,
+    });
     console.info("[PERF] auth", {
       clientMs: Math.round(clientReady - started),
       supabaseAuthMs: Math.round(authFinished - clientReady),
@@ -33,6 +37,10 @@ export async function getCurrentUserProfile() {
   );
 
   if (!profile || !profile.isActive) {
+    console.error("[AUTH DEBUG] User profile unavailable:", {
+      profileFound: !!profile,
+      isActive: profile?.isActive ?? null,
+    });
     return null;
   }
 

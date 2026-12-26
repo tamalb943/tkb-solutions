@@ -22,7 +22,6 @@ type StaffMember = {
   canEditBeparis: boolean;
   canDeleteBeparis: boolean;
   canAddPaikars: boolean;
-  canManageGoods: boolean;
   canAddSales: boolean;
   canEditSales: boolean;
   canDeleteSales: boolean;
@@ -51,7 +50,6 @@ const permissions = [
   { key: "canEditBeparis", en: "Edit Parties", bn: "পার্টির তথ্য সম্পাদনা" },
   { key: "canDeleteBeparis", en: "Delete Parties", bn: "পার্টি মুছে ফেলুন" },
   { key: "canAddPaikars", en: "Add Paikars", bn: "পাইকার যোগ করুন" },
-  { key: "canManageGoods", en: "Manage Goods", bn: "\u09AA\u09A3\u09CD\u09AF \u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE" },
   { key: "canAddSales", en: "Add Sales", bn: "বিক্রয় যোগ করুন" },
   { key: "canEditSales", en: "Edit Sales", bn: "বিক্রয় সম্পাদনা" },
   { key: "canDeleteSales", en: "Delete Sales", bn: "\u09AC\u09BF\u0995\u09CD\u09B0\u09AF\u09BC \u09AE\u09C1\u099B\u09C7 \u09AB\u09C7\u09B2\u09C1\u09A8" },
@@ -97,10 +95,9 @@ const permissionGroups = [
     ] as const,
   },
   {
-    titleEn: "Goods & Sales",
+    titleEn: "Sales",
     titleBn: "মাল ও বিক্রয়",
     keys: [
-      "canManageGoods",
       "canAddSales",
       "canEditSales",
       "canDeleteSales",

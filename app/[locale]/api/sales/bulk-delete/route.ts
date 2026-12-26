@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/permissions";
 
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     const blockedSales: string[] = [];
 
     for (const sale of sales) {
-      if (sale.dailyTukka.isClosed) {
+      if (sale.dailyTukka.isClosed && auth.user.role !== "ADMIN") {
         blockedSales.push(`${sale.id}: Tukka day is closed`);
       } else if (sale.invoiceItems.length > 0) {
         blockedSales.push(`${sale.id}: Linked to an invoice`);

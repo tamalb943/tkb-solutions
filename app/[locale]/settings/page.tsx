@@ -8,6 +8,8 @@ type SettingsData = {
   businessName: string;
   openingCashBalance: number | string;
   openingBankBalance: number | string;
+  historicalSalesEditingEnabled: boolean;
+  historicalSalesRequireApproval: boolean;
 };
 
 type FishType = {
@@ -24,6 +26,8 @@ export default function SettingsPage() {
     businessName: "",
     openingCashBalance: 0,
     openingBankBalance: 0,
+    historicalSalesEditingEnabled: true,
+    historicalSalesRequireApproval: true,
   });
 
   const [reason, setReason] = useState("");
@@ -42,51 +46,51 @@ export default function SettingsPage() {
   const [editingFishName, setEditingFishName] = useState("");
 
   const t = {
-    title: isBn ? "সেটিংস" : "Settings",
+    title: isBn ? "à¦¸à§‡à¦Ÿà¦¿à¦‚à¦¸" : "Settings",
     subtitle: isBn
-      ? "আপনার ব্যবসার তথ্য ও প্রাথমিক ব্যালেন্স পরিচালনা করুন"
+      ? "à¦†à¦ªà¦¨à¦¾à¦° à¦¬à§à¦¯à¦¬à¦¸à¦¾à¦° à¦¤à¦¥à§à¦¯ à¦“ à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦ªà¦°à¦¿à¦šà¦¾à¦²à¦¨à¦¾ à¦•à¦°à§à¦¨"
       : "Manage your business information and opening balances",
-    business: isBn ? "ব্যবসার তথ্য" : "Business Information",
-    businessName: isBn ? "ব্যবসার নাম" : "Business Name",
-    balances: isBn ? "প্রাথমিক ব্যালেন্স" : "Opening Balances",
-    cash: isBn ? "প্রাথমিক নগদ ব্যালেন্স" : "Opening Cash Balance",
-    bank: isBn ? "প্রাথমিক ব্যাংক ব্যালেন্স" : "Opening Bank Balance",
-    reason: isBn ? "পরিবর্তনের কারণ" : "Reason for changes",
+    business: isBn ? "à¦¬à§à¦¯à¦¬à¦¸à¦¾à¦° à¦¤à¦¥à§à¦¯" : "Business Information",
+    businessName: isBn ? "à¦¬à§à¦¯à¦¬à¦¸à¦¾à¦° à¦¨à¦¾à¦®" : "Business Name",
+    balances: isBn ? "à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸" : "Opening Balances",
+    cash: isBn ? "à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¨à¦—à¦¦ à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸" : "Opening Cash Balance",
+    bank: isBn ? "à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¬à§à¦¯à¦¾à¦‚à¦• à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸" : "Opening Bank Balance",
+    reason: isBn ? "à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨à§‡à¦° à¦•à¦¾à¦°à¦£" : "Reason for changes",
     reasonHint: isBn
-      ? "ব্যালেন্স পরিবর্তনের কারণ লিখুন"
+      ? "à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨à§‡à¦° à¦•à¦¾à¦°à¦£ à¦²à¦¿à¦–à§à¦¨"
       : "Explain why you are changing the opening balance",
-    save: isBn ? "সেটিংস সংরক্ষণ করুন" : "Save Settings",
-    loading: isBn ? "সেটিংস লোড হচ্ছে..." : "Loading settings...",
-    saving: isBn ? "সংরক্ষণ হচ্ছে..." : "Saving...",
-    success: isBn ? "সেটিংস সফলভাবে সংরক্ষিত হয়েছে।" : "Settings saved successfully.",
+    save: isBn ? "à¦¸à§‡à¦Ÿà¦¿à¦‚à¦¸ à¦¸à¦‚à¦°à¦•à§à¦·à¦£ à¦•à¦°à§à¦¨" : "Save Settings",
+    loading: isBn ? "à¦¸à§‡à¦Ÿà¦¿à¦‚à¦¸ à¦²à§‹à¦¡ à¦¹à¦šà§à¦›à§‡..." : "Loading settings...",
+    saving: isBn ? "à¦¸à¦‚à¦°à¦•à§à¦·à¦£ à¦¹à¦šà§à¦›à§‡..." : "Saving...",
+    success: isBn ? "à¦¸à§‡à¦Ÿà¦¿à¦‚à¦¸ à¦¸à¦«à¦²à¦­à¦¾à¦¬à§‡ à¦¸à¦‚à¦°à¦•à§à¦·à¦¿à¦¤ à¦¹à¦¯à¦¼à§‡à¦›à§‡à¥¤" : "Settings saved successfully.",
     locked: isBn
-      ? "দৈনিক ক্লোজিং শুরু হওয়ার পর প্রাথমিক ব্যালেন্স পরিবর্তন করা যাবে না।"
+      ? "à¦¦à§ˆà¦¨à¦¿à¦• à¦•à§à¦²à§‹à¦œà¦¿à¦‚ à¦¶à§à¦°à§ à¦¹à¦“à¦¯à¦¼à¦¾à¦° à¦ªà¦° à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨ à¦•à¦°à¦¾ à¦¯à¦¾à¦¬à§‡ à¦¨à¦¾à¥¤"
       : "Opening balances cannot be changed after daily closing has started.",
     adminOnly: isBn
-      ? "এই পৃষ্ঠা ব্যবহারের জন্য Admin access প্রয়োজন।"
+      ? "à¦à¦‡ à¦ªà§ƒà¦·à§à¦ à¦¾ à¦¬à§à¦¯à¦¬à¦¹à¦¾à¦°à§‡à¦° à¦œà¦¨à§à¦¯ Admin access à¦ªà§à¦°à¦¯à¦¼à§‹à¦œà¦¨à¥¤"
       : "Admin access is required to use this page.",
     required: isBn
-      ? "ব্যালেন্স পরিবর্তনের কারণ কমপক্ষে ৫ অক্ষরের হতে হবে।"
+      ? "à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨à§‡à¦° à¦•à¦¾à¦°à¦£ à¦•à¦®à¦ªà¦•à§à¦·à§‡ à§« à¦…à¦•à§à¦·à¦°à§‡à¦° à¦¹à¦¤à§‡ à¦¹à¦¬à§‡à¥¤"
       : "A reason of at least 5 characters is required.",
     info: isBn
-      ? "প্রাথমিক ব্যালেন্স পরিবর্তন করলে তা Audit Log-এ সংরক্ষিত হবে। দৈনিক ক্লোজিং শুরু হলে এই ব্যালেন্স লক হয়ে যাবে।"
+      ? "à¦ªà§à¦°à¦¾à¦¥à¦®à¦¿à¦• à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨ à¦•à¦°à¦²à§‡ à¦¤à¦¾ Audit Log-à¦ à¦¸à¦‚à¦°à¦•à§à¦·à¦¿à¦¤ à¦¹à¦¬à§‡à¥¤ à¦¦à§ˆà¦¨à¦¿à¦• à¦•à§à¦²à§‹à¦œà¦¿à¦‚ à¦¶à§à¦°à§ à¦¹à¦²à§‡ à¦à¦‡ à¦¬à§à¦¯à¦¾à¦²à§‡à¦¨à§à¦¸ à¦²à¦• à¦¹à¦¯à¦¼à§‡ à¦¯à¦¾à¦¬à§‡à¥¤"
       : "Opening balance changes are recorded in the audit log. These balances become locked after daily closing starts.",
-    fishSettings: isBn ? "মাছের ধরন পরিচালনা" : "Fish Type Settings",
+    fishSettings: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦ªà¦°à¦¿à¦šà¦¾à¦²à¦¨à¦¾" : "Fish Type Settings",
     fishDescription: isBn
-      ? "মাছের ধরন যোগ করুন, সরান অথবা পুনরায় চালু করুন।"
+      ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦¯à§‹à¦— à¦•à¦°à§à¦¨, à¦¸à¦°à¦¾à¦¨ à¦…à¦¥à¦¬à¦¾ à¦ªà§à¦¨à¦°à¦¾à¦¯à¦¼ à¦šà¦¾à¦²à§ à¦•à¦°à§à¦¨à¥¤"
       : "Add, remove, or reactivate fish types.",
-    addFish: isBn ? "মাছের ধরন যোগ করুন" : "Add Fish Type",
-    fishPlaceholder: isBn ? "মাছের নাম লিখুন" : "Enter fish name",
-    add: isBn ? "যোগ করুন" : "Add",
-    active: isBn ? "সক্রিয়" : "Active",
-    inactive: isBn ? "নিষ্ক্রিয়" : "Inactive",
-    remove: isBn ? "সরান" : "Remove",
-    restore: isBn ? "পুনরায় চালু করুন" : "Reactivate",
-    noFish: isBn ? "কোনো মাছের ধরন পাওয়া যায়নি।" : "No fish types found.",
-    fishAdded: isBn ? "মাছের ধরন যোগ করা হয়েছে।" : "Fish type added.",
-    fishRemoved: isBn ? "মাছের ধরন সরানো হয়েছে।" : "Fish type removed.",
-    fishRestored: isBn ? "মাছের ধরন পুনরায় চালু হয়েছে।" : "Fish type reactivated.",
-    fishLoadError: isBn ? "মাছের তালিকা লোড করা যায়নি।" : "Could not load fish types.",
+    addFish: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦¯à§‹à¦— à¦•à¦°à§à¦¨" : "Add Fish Type",
+    fishPlaceholder: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦¨à¦¾à¦® à¦²à¦¿à¦–à§à¦¨" : "Enter fish name",
+    add: isBn ? "à¦¯à§‹à¦— à¦•à¦°à§à¦¨" : "Add",
+    active: isBn ? "à¦¸à¦•à§à¦°à¦¿à¦¯à¦¼" : "Active",
+    inactive: isBn ? "à¦¨à¦¿à¦·à§à¦•à§à¦°à¦¿à¦¯à¦¼" : "Inactive",
+    remove: isBn ? "à¦¸à¦°à¦¾à¦¨" : "Remove",
+    restore: isBn ? "à¦ªà§à¦¨à¦°à¦¾à¦¯à¦¼ à¦šà¦¾à¦²à§ à¦•à¦°à§à¦¨" : "Reactivate",
+    noFish: isBn ? "à¦•à§‹à¦¨à§‹ à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦ªà¦¾à¦“à¦¯à¦¼à¦¾ à¦¯à¦¾à¦¯à¦¼à¦¨à¦¿à¥¤" : "No fish types found.",
+    fishAdded: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦¯à§‹à¦— à¦•à¦°à¦¾ à¦¹à¦¯à¦¼à§‡à¦›à§‡à¥¤" : "Fish type added.",
+    fishRemoved: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦¸à¦°à¦¾à¦¨à§‹ à¦¹à¦¯à¦¼à§‡à¦›à§‡à¥¤" : "Fish type removed.",
+    fishRestored: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦ªà§à¦¨à¦°à¦¾à¦¯à¦¼ à¦šà¦¾à¦²à§ à¦¹à¦¯à¦¼à§‡à¦›à§‡à¥¤" : "Fish type reactivated.",
+    fishLoadError: isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦¤à¦¾à¦²à¦¿à¦•à¦¾ à¦²à§‹à¦¡ à¦•à¦°à¦¾ à¦¯à¦¾à¦¯à¦¼à¦¨à¦¿à¥¤" : "Could not load fish types.",
   };
 
   const inputClass =
@@ -117,6 +121,10 @@ export default function SettingsPage() {
         businessName: result.data.businessName || "",
         openingCashBalance: Number(result.data.openingCashBalance || 0),
         openingBankBalance: Number(result.data.openingBankBalance || 0),
+        historicalSalesEditingEnabled:
+          result.data.historicalSalesEditingEnabled ?? true,
+        historicalSalesRequireApproval:
+          result.data.historicalSalesRequireApproval ?? true,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load settings.");
@@ -173,6 +181,10 @@ export default function SettingsPage() {
           businessName: settings.businessName,
           openingCashBalance: Number(settings.openingCashBalance),
           openingBankBalance: Number(settings.openingBankBalance),
+          historicalSalesEditingEnabled:
+            settings.historicalSalesEditingEnabled,
+          historicalSalesRequireApproval:
+            settings.historicalSalesRequireApproval,
           reason: reason.trim(),
         }),
       });
@@ -191,6 +203,10 @@ export default function SettingsPage() {
         businessName: result.data.businessName,
         openingCashBalance: Number(result.data.openingCashBalance),
         openingBankBalance: Number(result.data.openingBankBalance),
+        historicalSalesEditingEnabled:
+          result.data.historicalSalesEditingEnabled ?? true,
+        historicalSalesRequireApproval:
+          result.data.historicalSalesRequireApproval ?? true,
       });
 
       setReason("");
@@ -240,7 +256,7 @@ export default function SettingsPage() {
 
     const name = editingFishName.trim();
     if (!name) {
-      setFishError(isBn ? "মাছের নাম লিখুন।" : "Enter a fish name.");
+      setFishError(isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦¨à¦¾à¦® à¦²à¦¿à¦–à§à¦¨à¥¤" : "Enter a fish name.");
       return;
     }
 
@@ -256,7 +272,7 @@ export default function SettingsPage() {
 
       setEditingFishId("");
       setEditingFishName("");
-      setFishSuccess(isBn ? "মাছের নাম পরিবর্তন হয়েছে।" : "Fish name updated.");
+      setFishSuccess(isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦¨à¦¾à¦® à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨ à¦¹à§Ÿà§‡à¦›à§‡à¥¤" : "Fish name updated.");
       await loadFishTypes();
     } catch (err) {
       setFishError(err instanceof Error ? err.message : "Could not update fish name.");
@@ -266,7 +282,7 @@ export default function SettingsPage() {
   async function deleteFishType(fish: FishType) {
     const confirmed = window.confirm(
       isBn
-        ? `আপনি কি "${fish.name}" মাছের ধরনটি সরাতে চান? পুরোনো লেনদেনের তথ্য অক্ষত থাকবে।`
+        ? `à¦†à¦ªà¦¨à¦¿ à¦•à¦¿ "${fish.name}" à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨à¦Ÿà¦¿ à¦¸à¦°à¦¾à¦¤à§‡ à¦šà¦¾à¦¨? à¦ªà§à¦°à§‹à¦¨à§‹ à¦²à§‡à¦¨à¦¦à§‡à¦¨à§‡à¦° à¦¤à¦¥à§à¦¯ à¦…à¦•à§à¦·à¦¤ à¦¥à¦¾à¦•à¦¬à§‡à¥¤`
         : `Remove "${fish.name}"? Existing transaction history will be preserved.`
     );
 
@@ -285,7 +301,7 @@ export default function SettingsPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not delete fish type.");
 
-      setFishSuccess(isBn ? "মাছের ধরন সরানো হয়েছে।" : "Fish type deleted.");
+      setFishSuccess(isBn ? "à¦®à¦¾à¦›à§‡à¦° à¦§à¦°à¦¨ à¦¸à¦°à¦¾à¦¨à§‹ à¦¹à§Ÿà§‡à¦›à§‡à¥¤" : "Fish type deleted.");
       await loadFishTypes();
     } catch (err) {
       setFishError(err instanceof Error ? err.message : "Could not delete fish type.");
@@ -316,7 +332,7 @@ export default function SettingsPage() {
             href={`/${isBn ? "en" : "bn"}/settings`}
             className="rounded-lg border border-[#c49a45] bg-[#fbf5e8] px-4 py-2 text-sm font-semibold text-[#8b6423] hover:bg-[#f5ecd9]"
           >
-            {isBn ? "English" : "বাংলা"}
+            {isBn ? "English" : "à¦¬à¦¾à¦‚à¦²à¦¾"}
           </a>
         </header>
 
@@ -335,7 +351,7 @@ export default function SettingsPage() {
           <summary className="cursor-pointer list-none px-5 py-4 font-semibold md:px-6">
             <span className="flex items-center justify-between">
               {t.title}
-              <span className="text-slate-400">⌄</span>
+              <span className="text-slate-400">âŒ„</span>
             </span>
           </summary>
 
@@ -360,6 +376,65 @@ export default function SettingsPage() {
             </section>
 
             <section className="border-t border-slate-100 pt-5">
+              <h2 className="text-lg font-semibold">
+                {isBn ? "ঐতিহাসিক বিক্রয় সম্পাদনা" : "Historical Sales Editing"}
+              </h2>
+
+              <div className="mt-4 space-y-4 rounded-xl border border-slate-200 p-4">
+                <label className="flex cursor-pointer items-start justify-between gap-4">
+                  <span>
+                    <span className="block font-medium text-slate-800">
+                      {isBn ? "পুরোনো দিনের বিক্রয় সম্পাদনা চালু" : "Enable historical sales editing"}
+                    </span>
+                    <span className="mt-1 block text-sm text-slate-500">
+                      {isBn
+                        ? "অনুমতিপ্রাপ্ত ম্যানেজমেন্ট ব্যবহারকারীরা আগের দিনের বিক্রয় সম্পাদনা করতে পারবেন।"
+                        : "Allow permitted management users to edit sales from previous days."}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={settings.historicalSalesEditingEnabled}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        historicalSalesEditingEnabled: e.target.checked,
+                      })
+                    }
+                    className="mt-1 h-5 w-5 accent-blue-700"
+                  />
+                </label>
+
+                <div className="border-t border-slate-100 pt-4">
+                  <label className="flex cursor-pointer items-start justify-between gap-4">
+                    <span>
+                      <span className="block font-medium text-slate-800">
+                        {isBn ? "সম্পাদনার জন্য অ্যাডমিন অনুমোদন আবশ্যক" : "Require Admin approval"}
+                      </span>
+                      <span className="mt-1 block text-sm text-slate-500">
+                        {isBn
+                          ? "চালু থাকলে সম্পাদনা সরাসরি কার্যকর হবে না; অ্যাডমিনের অনুমোদনের অপেক্ষায় থাকবে।"
+                          : "When enabled, historical edits must be approved by an Admin before they take effect."}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={settings.historicalSalesRequireApproval}
+                      disabled={!settings.historicalSalesEditingEnabled}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          historicalSalesRequireApproval: e.target.checked,
+                        })
+                      }
+                      className="mt-1 h-5 w-5 accent-blue-700 disabled:opacity-40"
+                    />
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <section className="border-t border-slate-100 pt-5">
               <h2 className="text-lg font-semibold">{t.balances}</h2>
               <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div>
@@ -376,7 +451,7 @@ export default function SettingsPage() {
                     className={inputClass}
                   />
                   <p className="mt-2 text-xs text-slate-400">
-                    ৳ {number(settings.openingCashBalance)}
+                    à§³ {number(settings.openingCashBalance)}
                   </p>
                 </div>
                 <div>
@@ -393,7 +468,7 @@ export default function SettingsPage() {
                     className={inputClass}
                   />
                   <p className="mt-2 text-xs text-slate-400">
-                    ৳ {number(settings.openingBankBalance)}
+                    à§³ {number(settings.openingBankBalance)}
                   </p>
                 </div>
               </div>
@@ -433,7 +508,7 @@ export default function SettingsPage() {
           <summary className="cursor-pointer list-none px-5 py-4 font-semibold md:px-6">
             <span className="flex items-center justify-between">
               {t.fishSettings}
-              <span className="text-slate-400">⌄</span>
+              <span className="text-slate-400">âŒ„</span>
             </span>
             <span className="mt-1 block text-sm font-normal text-slate-500">
               {t.fishDescription}
@@ -512,7 +587,7 @@ export default function SettingsPage() {
                             }}
                             className="rounded-lg border border-[#e7e1d5] px-4 py-2 text-sm"
                           >
-                            {isBn ? "বাতিল" : "Cancel"}
+                            {isBn ? "à¦¬à¦¾à¦¤à¦¿à¦²" : "Cancel"}
                           </button>
                         </>
                       ) : (
@@ -544,7 +619,7 @@ export default function SettingsPage() {
 
             <p className="text-xs text-slate-500">
               {isBn
-                ? "মাছ সরালে পুরোনো বিক্রির তথ্য মুছে যাবে না।"
+                ? "à¦®à¦¾à¦› à¦¸à¦°à¦¾à¦²à§‡ à¦ªà§à¦°à§‹à¦¨à§‹ à¦¬à¦¿à¦•à§à¦°à¦¿à¦° à¦¤à¦¥à§à¦¯ à¦®à§à¦›à§‡ à¦¯à¦¾à¦¬à§‡ à¦¨à¦¾à¥¤"
                 : "Removing a fish type will not delete its existing sales history."}
             </p>
           </div>

@@ -92,3 +92,6 @@ next-env.d.ts
 
 # Temporary TypeScript build cache
 /tsconfig.tsbuildinfo
+
+.vercel
+.env*

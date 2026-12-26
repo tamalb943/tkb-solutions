@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { LayoutDashboard, ClipboardList, Users, UserRound, Package, ShoppingCart, FileText, CalendarCheck, Fish, CreditCard, Wallet, Landmark, Receipt, BarChart3, BrainCircuit, Settings, LogOut, Loader2, ChevronRight, Menu as MenuIcon, X } from "lucide-react";
+import { LayoutDashboard, ClipboardList, Users, UserRound, ShoppingCart, FileText, CalendarCheck, Fish, CreditCard, Wallet, Landmark, BarChart3, BrainCircuit, Settings, LogOut, Loader2, ChevronRight, Menu as MenuIcon, X } from "lucide-react";
 
 const translations = {
   en: {
@@ -13,7 +13,6 @@ const translations = {
     dashboard: "Dashboard",
     bepari: "Party Accounts",
     paikar: "Paikar Accounts",
-    goods: "Goods Management",
     tukka: "Daily Tukka",
     sales: "Sales Management",
     invoices: "Party Invoices",
@@ -23,7 +22,6 @@ const translations = {
     payments: "Payments",
     cashbook: "Cashbook",
     bankbook: "Bankbook",
-    expenses: "Expenses",
     reports: "Reports",
     aiAnalyst: "AI Analyst",
     settings: "Settings",
@@ -37,7 +35,6 @@ const translations = {
     dashboard: "\u09A1\u09CD\u09AF\u09BE\u09B6\u09AC\u09CB\u09B0\u09CD\u09A1",
     bepari: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u0020\u09B9\u09BF\u09B8\u09BE\u09AC",
     paikar: "\u09AA\u09BE\u0987\u0995\u09BE\u09B0\u0020\u09B9\u09BF\u09B8\u09BE\u09AC",
-    goods: "\u09AE\u09BE\u09B2\u09BE\u09AE\u09BE\u09B2\u0020\u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
     tukka: "\u09A6\u09C8\u09A8\u09BF\u0995\u0020\u099F\u09C1\u0995\u09BE",
     sales: "\u09AC\u09BF\u0995\u09CD\u09B0\u09AF\u09BC\u0020\u09AC\u09CD\u09AF\u09AC\u09B8\u09CD\u09A5\u09BE\u09AA\u09A8\u09BE",
     invoices: "\u09AA\u09BE\u09B0\u09CD\u099F\u09BF\u0020\u0987\u09A8\u09AD\u09AF\u09BC\u09C7\u09B8",
@@ -47,7 +44,6 @@ const translations = {
     payments: "\u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F",
     cashbook: "\u0995\u09CD\u09AF\u09BE\u09B6\u09AC\u09C1\u0995",
     bankbook: "\u09AC\u09CD\u09AF\u09BE\u0982\u0995\u09AC\u09C1\u0995",
-    expenses: "\u0996\u09B0\u099A",
     reports: "\u09B0\u09BF\u09AA\u09CB\u09B0\u09CD\u099F",
     aiAnalyst: "\u098F\u0986\u0987 \u09AC\u09BF\u09B6\u09CD\u09B2\u09C7\u09B7\u0995",
     settings: "\u09B8\u09C7\u099F\u09BF\u0982\u09B8",
@@ -63,7 +59,6 @@ const menu = [
   { key: "tukka", icon: "DT", path: "/tukka" },
   { key: "bepari", icon: "PA", path: "/beparis" },
   { key: "paikar", icon: "PK", path: "/paikars" },
-  { key: "goods", icon: "GM", path: "/goods" },
   { key: "sales", icon: "SL", path: "/sales" },
   { key: "invoices", icon: "PI", path: "/invoices" },
   { key: "paikarInvoices", icon: "PK", path: "/paikar-invoices" },
@@ -72,7 +67,6 @@ const menu = [
   { key: "payments", icon: "PM", path: "/payments" },
   { key: "cashbook", icon: "CB", path: "/cashbook" },
   { key: "bankbook", icon: "BB", path: "/bankbook" },
-  { key: "expenses", icon: "EX", path: "/expenses" },
   { key: "reports", icon: "RP", path: "/reports" },
   { key: "aiAnalyst", icon: "AI", path: "/ai-analyst" },
   { key: "settings", icon: "ST", path: "/settings" },
@@ -84,7 +78,6 @@ const iconMap = {
   tukka: ClipboardList,
   bepari: Users,
   paikar: UserRound,
-  goods: Package,
   sales: ShoppingCart,
   invoices: FileText,
   paikarInvoices: FileText,
@@ -93,7 +86,6 @@ const iconMap = {
   payments: CreditCard,
   cashbook: Wallet,
   bankbook: Landmark,
-  expenses: Receipt,
   reports: BarChart3,
   aiAnalyst: BrainCircuit,
   settings: Settings,

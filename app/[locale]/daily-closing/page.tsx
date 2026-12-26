@@ -42,7 +42,6 @@ export default function DailyClosingPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [archives, setArchives] = useState<Archive[]>([]);
   const [notes, setNotes] = useState("");
-  const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -71,10 +70,11 @@ export default function DailyClosingPage() {
     openStatus: bn ? "\u0996\u09CB\u09B2\u09BE" : "Open",
     confirm: bn ? "\u09B8\u09A4\u09CD\u09AF\u09BF\u0987 \u09A6\u09BF\u09A8\u099F\u09BF \u09AC\u09A8\u09CD\u09A7 \u0995\u09B0\u09AC\u09C7\u09A8?" : "Are you sure you want to close this business day?",
     confirmReopen: bn ? "\u09AA\u09C1\u09A8\u09B0\u09BE\u09AF\u09BC \u0996\u09CB\u09B2\u09BE\u09B0 \u0995\u09BE\u09B0\u09A3 \u09A6\u09BF\u09A8" : "Enter a reason before reopening.",
+    reopenConfirm: bn ? "\u0986\u09AA\u09A8\u09BF \u0995\u09BF \u098F\u0987 \u09A6\u09BF\u09A8\u099F\u09BF \u09AA\u09C1\u09A8\u09B0\u09BE\u09AF\u09BC \u0996\u09C1\u09B2\u09A4\u09C7 \u099A\u09BE\u09A8?" : "Are you sure you want to reopen this business day?",
   };
 
   const money = (value: number | string) =>
-    `৳${Number(value || 0).toLocaleString(bn ? "bn-BD" : "en-US", {
+    `\u09F3${Number(value || 0).toLocaleString(bn ? "bn-BD" : "en-US", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
@@ -97,8 +97,8 @@ export default function DailyClosingPage() {
       }
 
       setSummary(summaryResult.data);
-      setArchives(archiveResult.data || []);
       setIsAdmin(summaryResult.userRole === "ADMIN");
+      setArchives(archiveResult.data || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load data.");
     } finally {
@@ -139,11 +139,16 @@ export default function DailyClosingPage() {
     }
   }
 
+
   async function reopenDay() {
-    if (!reason.trim()) {
+    const reason = window.prompt(t.reason)?.trim() || "";
+
+    if (!reason) {
       setError(t.confirmReopen);
       return;
     }
+
+    if (!window.confirm(t.reopenConfirm)) return;
 
     setSaving(true);
     setError("");
@@ -161,16 +166,55 @@ export default function DailyClosingPage() {
         throw new Error(result.error || "Unable to reopen business day.");
       }
 
-      setMessage(result.message || "Business day reopened.");
-      setReason("");
+      setMessage(result.message || "Business day reopened successfully.");
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to reopen day.");
+      setError(err instanceof Error ? err.message : "Unable to reopen business day.");
     } finally {
       setSaving(false);
     }
   }
+  async function permanentlyDelete(item: Archive) {
+    const businessDate = new Date(item.date).toLocaleDateString();
 
+    const confirmed = window.confirm(
+      bn
+        ? `${businessDate} তারিখের দৈনিক ক্লোজিং স্থায়ীভাবে মুছে ফেলবেন? এই কাজটি আর ফিরিয়ে আনা যাবে না।`
+        : `Permanently delete the daily closing record for ${businessDate}? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(`/${locale}/api/daily-closing`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Unable to delete closing record.");
+      }
+
+      setMessage(
+        bn
+          ? "দৈনিক ক্লোজিং স্থায়ীভাবে মুছে ফেলা হয়েছে।"
+          : "Daily closing permanently deleted."
+      );
+
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete closing record.");
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <main className="min-h-screen bg-[#f7f5ef] text-[#17243a] md:flex">
       <AppSidebar />
@@ -195,7 +239,7 @@ export default function DailyClosingPage() {
               href={`/${locale === "bn" ? "en" : "bn"}/daily-closing`}
               className="rounded-lg border border-[#c49a45] bg-[#fbf5e8] px-4 py-2 text-sm font-semibold text-[#8b6423] hover:bg-[#f5ecd9]"
             >
-              {locale === "bn" ? "English" : "à¦¬à¦¾à¦‚à¦²à¦¾"}
+              {locale === "bn" ? "English" : "বাংলা"}
             </a>
           </div>
         </header>
@@ -233,25 +277,15 @@ export default function DailyClosingPage() {
                   {summary.archive?.closedBy?.name && (
                     <p className="text-sm text-slate-600">{t.by}: {summary.archive.closedBy.name}</p>
                   )}
-                  {isAdmin && (
-                    <div className="max-w-xl space-y-3 border-t border-slate-100 pt-4">
-                      <label className="block text-sm font-medium text-slate-700">{t.reason}
-                        <textarea
-                          value={reason}
-                          onChange={(e) => setReason(e.target.value)}
-                          rows={2}
-                          className="mt-1 w-full rounded-lg border border-slate-300 p-3"
-                        />
-                      </label>
+                    {isAdmin && (
                       <button
                         onClick={reopenDay}
                         disabled={saving}
-                        className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                        className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-5 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {saving ? t.loading : t.reopen}
                       </button>
-                    </div>
-                  )}
+                    )}
                 </div>
               ) : (
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
@@ -264,7 +298,7 @@ export default function DailyClosingPage() {
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         rows={3}
-                        placeholder="ঐচ্ছিক মন্তব্য লিখুন..."
+                        placeholder="ইচ্ছাধীন মন্তব্যয লিখুন..."
                         className="block w-full resize-y rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                       />
                     </label>
@@ -299,6 +333,7 @@ export default function DailyClosingPage() {
                   <th className="px-5 py-3">{t.closing}</th>
                   <th className="px-5 py-3">{t.by}</th>
                   <th className="px-5 py-3">{t.status}</th>
+                  {isAdmin && <th className="px-5 py-3">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -312,12 +347,27 @@ export default function DailyClosingPage() {
                     <td className="whitespace-nowrap px-5 py-3">{money(item.totalIncome)}</td>
                     <td className="whitespace-nowrap px-5 py-3">{money(item.totalExpense)}</td>
                     <td className="whitespace-nowrap px-5 py-3 font-semibold">{money(item.cashBalance)}</td>
-                    <td className="whitespace-nowrap px-5 py-3">{item.closedBy?.name || "â€”"}</td>
+                    <td className="whitespace-nowrap px-5 py-3">{item.closedBy?.name || "├óΓé¼ΓÇ¥"}</td>
                     <td className="whitespace-nowrap px-5 py-3 text-green-700">{t.closedStatus}</td>
+                    {isAdmin && (
+                      <td className="whitespace-nowrap px-5 py-3">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void permanentlyDelete(item);
+                          }}
+                          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {bn ? "স্থায়ীভাবে মুছুন" : "Hard Delete"}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {archives.length === 0 && (
-                  <tr><td colSpan={6} className="p-8 text-center text-slate-500">{t.noArchive}</td></tr>
+                  <tr><td colSpan={isAdmin ? 7 : 6} className="p-8 text-center text-slate-500">{t.noArchive}</td></tr>
                 )}
               </tbody>
             </table>

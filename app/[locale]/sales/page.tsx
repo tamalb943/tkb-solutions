@@ -23,6 +23,24 @@ type Sale = {
   bepari: Person;
   fishType: Fish;
   bags: { id: string; bagNumber: number; weightKg: number | string }[];
+  totalBostaWeight?: number | string | null;
+  totalBostaPrice?: number | string | null;
+};
+
+type ChangeRequest = {
+  id: string;
+  reason: string;
+  createdAt: string;
+  requestedBy?: { name?: string };
+  proposedData?: {
+    paikarId?: string;
+    bepariId?: string;
+    fishTypeId?: string;
+    bags?: number[];
+    ratePerKg?: number;
+    totalBostaWeight?: number;
+    totalBostaPrice?: number;
+  };
 };
 
 type Summary = {
@@ -60,6 +78,7 @@ function dateLabel(value: string, locale: string) {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -73,6 +92,21 @@ export default function SalesPage() {
   const [summary, setSummary] = useState<Summary>(emptySummary);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [canDeleteSale, setCanDeleteSale] = useState(false);
+  const [canEditSale, setCanEditSale] = useState(false);
+  const [historicalSalesEditingEnabled, setHistoricalSalesEditingEnabled] = useState(false);
+  const [historicalSalesRequireApproval, setHistoricalSalesRequireApproval] = useState(true);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
+  const [editPaikarId, setEditPaikarId] = useState("");
+  const [editBepariId, setEditBepariId] = useState("");
+  const [editFishTypeId, setEditFishTypeId] = useState("");
+  const [editBagWeights, setEditBagWeights] = useState("");
+  const [editRate, setEditRate] = useState("");
+  const [editBostaWeight, setEditBostaWeight] = useState("");
+  const [editBostaPrice, setEditBostaPrice] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState<ChangeRequest[]>([]);
+  const [reviewingRequestId, setReviewingRequestId] = useState<string | null>(null);
   const canViewFinancial = userRole === "ADMIN" || userRole === "MANAGEMENT";
   const [paikars, setPaikars] = useState<Person[]>([]);
   const [beparis, setBeparis] = useState<Person[]>([]);
@@ -163,6 +197,9 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
       setSummary(data.summary || emptySummary);
       setUserRole(data.userRole || null);
       setCanDeleteSale(data.permissions?.canDeleteSales === true);
+      setCanEditSale(data.permissions?.canEditSales === true);
+      setHistoricalSalesEditingEnabled(data.historicalSalesEditingEnabled === true);
+      setHistoricalSalesRequireApproval(data.historicalSalesRequireApproval !== false);
       setTotalPages(data.pagination?.totalPages || 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.error);
@@ -278,6 +315,126 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
     }
   }
 
+  function openSaleEditor(sale: Sale) {
+    setEditingSale(sale);
+    setEditPaikarId(sale.paikar.id);
+    setEditBepariId(sale.bepari.id);
+    setEditFishTypeId(sale.fishType.id);
+    setEditBagWeights(sale.bags.map((bag) => String(bag.weightKg)).join(", "));
+    setEditRate(sale.ratePerKg == null ? "" : String(sale.ratePerKg));
+    setEditBostaWeight(sale.totalBostaWeight == null ? "" : String(sale.totalBostaWeight));
+    setEditBostaPrice(sale.totalBostaPrice == null ? "" : String(sale.totalBostaPrice));
+    setEditReason("");
+    setError("");
+  }
+
+  async function saveSaleEdit() {
+    if (!editingSale || savingEdit) return;
+    const bags = editBagWeights.split(",").map((value) => Number(value.trim()));
+    if (!bags.length || bags.some((value) => !Number.isFinite(value) || value <= 0)) {
+      setError(isBn ? "প্রতিটি বস্তার ওজন সঠিকভাবে লিখুন।" : "Enter a valid positive weight for every bag.");
+      return;
+    }
+    const ratePerKg = Number(editRate);
+    const totalBostaWeight = Number(editBostaWeight || 0);
+    const totalBostaPrice = Number(editBostaPrice || 0);
+    if (!Number.isFinite(ratePerKg) || ratePerKg < 0 ||
+        !Number.isFinite(totalBostaWeight) || totalBostaWeight < 0 ||
+        !Number.isFinite(totalBostaPrice) || totalBostaPrice < 0) {
+      setError(isBn ? "দর এবং বস্তার তথ্য সঠিকভাবে লিখুন।" : "Enter valid rate and bag amount values.");
+      return;
+    }
+    if (historicalSalesRequireApproval && userRole !== "ADMIN" && editReason.trim().length < 5) {
+      setError(isBn ? "পরিবর্তনের কারণ কমপক্ষে ৫ অক্ষরের হতে হবে।" : "Please provide a reason of at least 5 characters.");
+      return;
+    }
+
+    setSavingEdit(true);
+    setError("");
+    try {
+      const payload = {
+        saleId: editingSale.id,
+        paikarId: editPaikarId,
+        bepariId: editBepariId,
+        fishTypeId: editFishTypeId,
+        bags,
+        ratePerKg,
+        totalBostaWeight,
+        totalBostaPrice,
+        reason: editReason.trim(),
+      };
+      const needsApproval = userRole !== "ADMIN" && historicalSalesRequireApproval;
+      const response = await fetch(
+        needsApproval ? `/${locale}/api/change-requests` : `/${locale}/api/tukka/${editingSale.id}/rate`,
+        {
+          method: needsApproval ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(needsApproval ? payload : {
+            paikarId: payload.paikarId,
+            bepariId: payload.bepariId,
+            fishTypeId: payload.fishTypeId,
+            bags: payload.bags,
+            ratePerKg: payload.ratePerKg,
+            totalBostaWeight: payload.totalBostaWeight,
+            totalBostaPrice: payload.totalBostaPrice,
+          }),
+        }
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || (isBn ? "পরিবর্তন সংরক্ষণ করা যায়নি।" : "Could not save the sales changes."));
+      setEditingSale(null);
+      alert(needsApproval
+        ? (isBn ? "পরিবর্তনের অনুরোধ অ্যাডমিনের অনুমোদনের জন্য পাঠানো হয়েছে।" : "Change request submitted for Admin approval.")
+        : (isBn ? "বিক্রয়ের তথ্য আপডেট হয়েছে।" : "Sale updated successfully."));
+      await loadSales();
+      if (userRole === "ADMIN") await loadPendingRequests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isBn ? "সংরক্ষণ ব্যর্থ হয়েছে।" : "Save failed."));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function loadPendingRequests() {
+    if (userRole !== "ADMIN") return;
+    try {
+      const response = await fetch(`/${locale}/api/change-requests?status=PENDING`);
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Could not load approval requests.");
+      setPendingRequests(Array.isArray(data) ? data : data?.requests || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load approval requests.");
+    }
+  }
+
+  async function reviewChangeRequest(id: string, decision: "APPROVED" | "REJECTED") {
+    const reviewNote = decision === "REJECTED"
+      ? window.prompt(isBn ? "প্রত্যাখ্যানের কারণ লিখুন:" : "Enter a rejection reason:")
+      : "";
+    if (decision === "REJECTED" && (!reviewNote || reviewNote.trim().length < 3)) return;
+    setReviewingRequestId(id);
+    setError("");
+    try {
+      const response = await fetch(`/${locale}/api/change-requests/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reviewNote: reviewNote?.trim() || "" }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Could not review this request.");
+      await loadPendingRequests();
+      await loadSales();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not review this request.");
+    } finally {
+      setReviewingRequestId(null);
+    }
+  }
+
+  useEffect(() => {
+    if (userRole === "ADMIN") void loadPendingRequests();
+  }, [userRole, locale]);
+
   function resetFilters() {
     setFrom("");
     setTo("");
@@ -317,6 +474,95 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
             </Link>
           </div>
         </header>
+
+        {userRole === "ADMIN" && (
+          <section className="mb-6 rounded-xl border border-amber-200 bg-white p-5 shadow-sm print:hidden">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-bold">{isBn ? "বিক্রয় পরিবর্তনের অনুমোদন" : "Sales Change Approvals"}</h2>
+              <button type="button" onClick={() => void loadPendingRequests()} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">
+                {isBn ? "রিফ্রেশ" : "Refresh"}
+              </button>
+            </div>
+            {pendingRequests.length === 0 ? (
+              <p className="text-sm text-slate-500">{isBn ? "কোনো অপেক্ষমাণ অনুরোধ নেই।" : "No pending sales change requests."}</p>
+            ) : (
+              <div className="space-y-3">
+                {pendingRequests.map((request) => (
+                  <div key={request.id} className="rounded-lg border border-slate-200 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold">{request.requestedBy?.name || (isBn ? "ম্যানেজমেন্ট" : "Management")}</p>
+                        <p className="text-xs text-slate-500">{new Date(request.createdAt).toLocaleString(isBn ? "bn-BD" : "en-GB")}</p>
+                      </div>
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">PENDING</span>
+                    </div>
+                    <p className="mt-2 text-sm">{request.reason}</p>
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" disabled={reviewingRequestId === request.id} onClick={() => void reviewChangeRequest(request.id, "APPROVED")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                        {isBn ? "অনুমোদন" : "Approve"}
+                      </button>
+                      <button type="button" disabled={reviewingRequestId === request.id} onClick={() => void reviewChangeRequest(request.id, "REJECTED")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                        {isBn ? "প্রত্যাখ্যান" : "Reject"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {editingSale && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 print:hidden">
+            <section className="my-6 w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-lg font-bold">{isBn ? "বিক্রয় সম্পাদনা" : "Edit historical sale"}</h2>
+                <button type="button" onClick={() => setEditingSale(null)} className="rounded-lg border px-3 py-1.5 text-sm">{isBn ? "বন্ধ" : "Close"}</button>
+              </div>
+              <p className="mb-4 text-xs text-slate-500">{dateLabel(editingSale.saleDate, locale)} · {editingSale.paikar.name}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-600">{t.paikar}
+                  <select value={editPaikarId} onChange={(event) => setEditPaikarId(event.target.value)} className={inputClass + " mt-1"}>
+                    {paikars.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{t.bepari}
+                  <select value={editBepariId} onChange={(event) => setEditBepariId(event.target.value)} className={inputClass + " mt-1"}>
+                    {beparis.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{t.fish}
+                  <select value={editFishTypeId} onChange={(event) => setEditFishTypeId(event.target.value)} className={inputClass + " mt-1"}>
+                    {fishTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{isBn ? "প্রতি কেজির দর" : "Rate per kg"}
+                  <input type="number" min="0" step="0.01" value={editRate} onChange={(event) => setEditRate(event.target.value)} className={inputClass + " mt-1"} />
+                </label>
+                <label className="text-xs font-semibold text-slate-600 sm:col-span-2">{isBn ? "বস্তার ওজন (কমা দিয়ে আলাদা করুন)" : "Bag weights (comma-separated, kg)"}
+                  <textarea rows={2} value={editBagWeights} onChange={(event) => setEditBagWeights(event.target.value)} className={inputClass + " mt-1"} />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{isBn ? "মোট বস্তার ওজন" : "Total bag weight"}
+                  <input type="number" min="0" step="0.01" value={editBostaWeight} onChange={(event) => setEditBostaWeight(event.target.value)} className={inputClass + " mt-1"} placeholder="0" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{isBn ? "মোট বস্তার মূল্য" : "Total bag price"}
+                  <input type="number" min="0" step="0.01" value={editBostaPrice} onChange={(event) => setEditBostaPrice(event.target.value)} className={inputClass + " mt-1"} placeholder="0" />
+                </label>
+                {userRole !== "ADMIN" && historicalSalesRequireApproval && (
+                  <label className="text-xs font-semibold text-slate-600 sm:col-span-2">{isBn ? "পরিবর্তনের কারণ (আবশ্যক)" : "Reason for change (required)"}
+                    <textarea rows={3} value={editReason} onChange={(event) => setEditReason(event.target.value)} className={inputClass + " mt-1"} placeholder={isBn ? "কেন পরিবর্তন করা হচ্ছে..." : "Explain why this historical sale needs changing..."} />
+                  </label>
+                )}
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingSale(null)} className="rounded-lg border px-4 py-2 text-sm font-semibold">{isBn ? "বাতিল" : "Cancel"}</button>
+                <button type="button" onClick={() => void saveSaleEdit()} disabled={savingEdit} className="rounded-lg bg-[#17243a] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                  {savingEdit ? (isBn ? "সংরক্ষণ হচ্ছে..." : "Saving...") : (userRole !== "ADMIN" && historicalSalesRequireApproval ? (isBn ? "অনুমোদনের জন্য পাঠান" : "Submit for approval") : (isBn ? "সংরক্ষণ করুন" : "Save changes"))}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {(canViewFinancial
@@ -478,7 +724,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
                           />
                         </th>
                       )}
-                      {[t.date, t.customer, t.supplier, t.type, t.weight, ...(canViewFinancial ? [t.rate, t.amount, t.commissionCol, t.paikarBalance] : []), t.statusCol, ...(canDeleteSale ? [t.action] : [])].map((heading) => (
+                      {[t.date, t.customer, t.supplier, t.type, t.weight, ...(canViewFinancial ? [t.rate, t.amount, t.commissionCol, t.paikarBalance] : []), t.statusCol, ...((canDeleteSale || canEditSale) ? [t.action] : [])].map((heading) => (
                         <th key={heading} className={`px-4 py-3 font-semibold ${heading === t.action || heading === t.statusCol || heading === t.commissionCol || heading === t.paikarBalance ? "print:hidden" : ""}`}>{heading}</th>
                       ))}
                     </tr>
@@ -522,16 +768,26 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
                             {sale.isComplete ? t.completed : t.pendingStatus}
                           </span>
                         </td>
-                        {canDeleteSale && (
-                          <td className="whitespace-nowrap px-4 py-4 print:hidden">
-                            <button
+                        {(canDeleteSale || canEditSale) && (<td className="whitespace-nowrap px-4 py-4 print:hidden">)
+                            {canEditSale && historicalSalesEditingEnabled && (
+                              <button
+                                type="button"
+                                onClick={() => openSaleEditor(sale)}
+                                className="mr-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                              >
+                                {isBn ? "সম্পাদনা" : "Edit"}
+                              </button>
+                            )}
+                            {canDeleteSale && (
+                              <button
                               type="button"
                               onClick={() => deleteSale(sale)}
                               disabled={deletingSaleId === sale.id}
                               className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {deletingSaleId === sale.id ? t.deleting : t.delete}
-                            </button>
+                              </button>
+                            )}
                           </td>
                         )}
                       </tr>

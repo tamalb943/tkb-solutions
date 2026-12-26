@@ -26,7 +26,8 @@
                                           "@/*":  [
                                                       "./*"
                                                   ]
-                                      }
+                                      },
+                            "baseUrl":  "."
                         },
     "include":  [
                     "next-env.d.ts",
@@ -38,6 +39,11 @@
                 ],
     "exclude":  [
                     "node_modules",
-                    "backups"
+                    "backups",
+                    "opening-balance-audit",
+                    "scripts",
+                    "audit-paikar-delete.ts",
+                    "delete-ashu-paikar.ts",
+                    "inspect-ashu-paikars.ts"
                 ]
 }

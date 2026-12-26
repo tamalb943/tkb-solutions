@@ -126,7 +126,6 @@ export async function DELETE(_request: NextRequest, context: Context) {
       include: {
         _count: {
           select: {
-            goodsReceipts: true,
             sales: true,
             invoices: true,
             payments: true,
@@ -143,7 +142,6 @@ export async function DELETE(_request: NextRequest, context: Context) {
     }
 
     const linkedRecords =
-      existing._count.goodsReceipts +
       existing._count.sales +
       existing._count.invoices +
       existing._count.payments;
@@ -151,7 +149,7 @@ export async function DELETE(_request: NextRequest, context: Context) {
     if (linkedRecords > 0) {
       return NextResponse.json(
         {
-          error: "Cannot permanently delete this Bepari because sales, invoices, payments, or goods receipts are linked to this account.",
+          error: "Cannot permanently delete this Bepari because sales, invoices, payments, or other records are linked to this account.",
           linkedRecords,
         },
         { status: 409 }

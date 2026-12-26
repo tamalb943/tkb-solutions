@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 
@@ -33,6 +33,8 @@ export async function GET() {
         businessName: "M/s Tapan Kumar Barua",
         openingCashBalance: 0,
         openingBankBalance: 0,
+        historicalSalesEditingEnabled: true,
+        historicalSalesRequireApproval: true,
       },
     });
   } catch (error) {
@@ -65,6 +67,12 @@ export async function PATCH(request: NextRequest) {
 
     const openingCashBalance = body.openingCashBalance;
     const openingBankBalance = body.openingBankBalance;
+
+    const historicalSalesEditingEnabled =
+      body.historicalSalesEditingEnabled;
+    const historicalSalesRequireApproval =
+      body.historicalSalesRequireApproval;
+
     const reason =
       typeof body.reason === "string" ? body.reason.trim() : "";
 
@@ -81,10 +89,26 @@ export async function PATCH(request: NextRequest) {
     for (const value of [openingCashBalance, openingBankBalance]) {
       if (
         value !== undefined &&
-        (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 999999999999.99 || Math.abs(value * 100 - Math.round(value * 100)) > 1e-7)
+        (typeof value !== "number" ||
+          !Number.isFinite(value) ||
+          value < 0 ||
+          value > 999999999999.99 ||
+          Math.abs(value * 100 - Math.round(value * 100)) > 1e-7)
       ) {
         return NextResponse.json(
           { success: false, error: "Invalid opening balance." },
+          { status: 400 }
+        );
+      }
+    }
+
+    for (const value of [
+      historicalSalesEditingEnabled,
+      historicalSalesRequireApproval,
+    ]) {
+      if (value !== undefined && typeof value !== "boolean") {
+        return NextResponse.json(
+          { success: false, error: "Invalid historical sales setting." },
           { status: 400 }
         );
       }
@@ -96,7 +120,10 @@ export async function PATCH(request: NextRequest) {
       reason.length < 5
     ) {
       return NextResponse.json(
-        { success: false, error: "A reason of at least 5 characters is required." },
+        {
+          success: false,
+          error: "A reason of at least 5 characters is required.",
+        },
         { status: 400 }
       );
     }
@@ -120,6 +147,10 @@ export async function PATCH(request: NextRequest) {
             businessName: existing.businessName,
             openingCashBalance: Number(existing.openingCashBalance),
             openingBankBalance: Number(existing.openingBankBalance),
+            historicalSalesEditingEnabled:
+              existing.historicalSalesEditingEnabled,
+            historicalSalesRequireApproval:
+              existing.historicalSalesRequireApproval,
           }
         : null;
 
@@ -128,8 +159,18 @@ export async function PATCH(request: NextRequest) {
             where: { id: existing.id },
             data: {
               ...(businessName !== undefined && { businessName }),
-              ...(openingCashBalance !== undefined && { openingCashBalance }),
-              ...(openingBankBalance !== undefined && { openingBankBalance }),
+              ...(openingCashBalance !== undefined && {
+                openingCashBalance,
+              }),
+              ...(openingBankBalance !== undefined && {
+                openingBankBalance,
+              }),
+              ...(historicalSalesEditingEnabled !== undefined && {
+                historicalSalesEditingEnabled,
+              }),
+              ...(historicalSalesRequireApproval !== undefined && {
+                historicalSalesRequireApproval,
+              }),
             },
           })
         : await tx.businessSetting.create({
@@ -138,6 +179,10 @@ export async function PATCH(request: NextRequest) {
                 businessName || "M/s Tapan Kumar Barua",
               openingCashBalance: openingCashBalance ?? 0,
               openingBankBalance: openingBankBalance ?? 0,
+              historicalSalesEditingEnabled:
+                historicalSalesEditingEnabled ?? true,
+              historicalSalesRequireApproval:
+                historicalSalesRequireApproval ?? true,
             },
           });
 
@@ -152,6 +197,10 @@ export async function PATCH(request: NextRequest) {
             businessName: settings.businessName,
             openingCashBalance: Number(settings.openingCashBalance),
             openingBankBalance: Number(settings.openingBankBalance),
+            historicalSalesEditingEnabled:
+              settings.historicalSalesEditingEnabled,
+            historicalSalesRequireApproval:
+              settings.historicalSalesRequireApproval,
           },
           description: reason || "Business settings updated",
         },
@@ -175,7 +224,8 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: "Opening balances are locked after daily closing has started.",
+          error:
+            "Opening balances are locked after daily closing has started.",
         },
         { status: 409 }
       );

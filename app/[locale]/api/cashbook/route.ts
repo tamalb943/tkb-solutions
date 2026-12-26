@@ -63,6 +63,22 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
+    const todayStart = bdStart(bdToday);
+    const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const todayTotals = await prisma.cashbookEntry.groupBy({
+      by: ["entryType"],
+      where: { entryDate: { gte: todayStart, lt: tomorrowStart } },
+      _sum: { amount: true },
+    });
+
+    const todayIncome = money(
+      todayTotals.find((item) => item.entryType === "INCOME")?._sum.amount
+    );
+    const todayExpenses = money(
+      todayTotals.find((item) => item.entryType === "EXPENSE")?._sum.amount
+    );
+
     const allBefore = await prisma.cashbookEntry.groupBy({
       by: ["entryType"],
       where: { entryDate: { lt: start } },
@@ -101,6 +117,8 @@ export async function GET(request: NextRequest) {
         baseOpeningCashBalance: openingCash,
         income: periodIncome,
         expenses: periodExpense,
+        todayIncome,
+        todayExpenses,
         closingBalance,
         entries,
       },
@@ -411,6 +429,58 @@ export async function DELETE(request: NextRequest) {
     }
 
     const user = auth.user;
+
+    const idsParam = request.nextUrl.searchParams.get("ids");
+
+    if (idsParam) {
+      const ids = [...new Set(idsParam.split(",").map((id) => id.trim()).filter(Boolean))];
+
+      if (!ids.length || ids.length > 500) {
+        return NextResponse.json({ error: "Select between 1 and 500 entries." }, { status: 400 });
+      }
+
+      await prisma.$transaction(async (tx) => {
+        for (const entryId of ids) {
+          const entry = await tx.cashbookEntry.findUnique({ where: { id: entryId } });
+          if (!entry) throw new Error("ENTRY_NOT_FOUND");
+
+          const dayKey = new Date(entry.entryDate.getTime() + 21600000).toISOString().slice(0, 10);
+          const closedDay = await tx.dailyTukka.findUnique({
+            where: { date: new Date(dayKey + "T00:00:00.000Z") },
+            select: { isClosed: true },
+          });
+          if (closedDay?.isClosed) throw new Error("DAY_CLOSED");
+
+          const [bepariPayment, paikarPayment] = await Promise.all([
+            tx.bepariPayment.findFirst({ where: { id: entry.reference || "" } }),
+            tx.paikarPayment.findFirst({ where: { receiptNumber: entry.reference || "" } }),
+          ]);
+          if (bepariPayment || paikarPayment) throw new Error("LINKED_PAYMENT");
+
+          await tx.cashbookEntry.delete({ where: { id: entryId } });
+
+          await tx.auditLog.create({
+            data: {
+              userId: user.id,
+              action: "DELETE",
+              entity: "CashbookEntry",
+              entityId: entryId,
+              description: "Manual Cashbook entry deleted (bulk)",
+              oldData: {
+                entryType: entry.entryType,
+                amount: Number(entry.amount),
+                description: entry.description,
+                reference: entry.reference,
+              },
+            },
+          });
+        }
+        },
+        { maxWait: 10000, timeout: 20000 }
+      );
+
+      return NextResponse.json({ success: true, deletedCount: ids.length });
+    }
 
     const id = request.nextUrl.searchParams.get("id");
     if (!id) {

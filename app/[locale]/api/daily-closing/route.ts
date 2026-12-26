@@ -1,4 +1,5 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 
@@ -378,6 +379,97 @@ export async function PATCH(request: NextRequest) {
           : "Unable to reopen the business day.",
       },
       { status: message === "DAY_NOT_CLOSED" ? 409 : 500 }
+    );
+  }
+}
+
+
+// DELETE: Admin-only permanent deletion of a daily closing archive
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await getCurrentUserProfile();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (user.role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Only Admin can permanently delete closing records." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+    const id = String(body.id || "").trim();
+
+    if (!id) {
+      return NextResponse.json(
+        { error: "A valid closing record ID is required." },
+        { status: 400 }
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const archive = await tx.dailyClosing.findUnique({
+        where: { id },
+      });
+
+      if (!archive) {
+        throw new Error("CLOSING_NOT_FOUND");
+      }
+
+      const reopened = await tx.dailyTukka.updateMany({
+        where: { date: archive.date },
+        data: {
+          isClosed: false,
+          closedAt: null,
+        },
+      });
+
+      if (reopened.count !== 1) {
+        throw new Error("DAILY_TUKKA_NOT_FOUND");
+      }
+
+      await tx.dailyClosing.delete({
+        where: { id: archive.id },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "DELETE",
+          entity: "DailyClosing",
+          entityId: archive.id,
+          description: `Daily closing for ${archive.date.toISOString().slice(0, 10)} permanently deleted by ${user.name}.`,
+          oldData: {
+            date: archive.date.toISOString().slice(0, 10),
+            cashBalance: Number(archive.cashBalance),
+            totalIncome: Number(archive.totalIncome),
+            totalExpense: Number(archive.totalExpense),
+            notes: archive.notes,
+            closedById: archive.closedById,
+          },
+          newData: Prisma.DbNull,
+        },
+      });
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Daily closing permanently deleted.",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    console.error("Daily Closing DELETE:", error);
+
+    return NextResponse.json(
+      {
+        error: message === "CLOSING_NOT_FOUND"
+          ? "Closing record not found."
+          : message || "Unknown deletion error.",
+      },
+      { status: message === "CLOSING_NOT_FOUND" ? 404 : 500 }
     );
   }
 }

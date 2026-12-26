@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -10,6 +10,14 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const settings = await prisma.businessSetting.findFirst();
+
+    const historicalSalesEditingEnabled =
+      settings?.historicalSalesEditingEnabled ?? true;
+
+    const historicalSalesRequireApproval =
+      settings?.historicalSalesRequireApproval ?? true;
 
     const params = request.nextUrl.searchParams;
     const from = params.get("from");
@@ -160,6 +168,9 @@ export async function GET(request: NextRequest) {
         userRole: user.role,
         permissions: {
           canDeleteSales: false,
+          canEditSales: false,
+          historicalSalesEditingEnabled,
+          historicalSalesRequireApproval,
         },
         summary: {
           totalKg: totalKg,
@@ -176,6 +187,10 @@ export async function GET(request: NextRequest) {
       permissions: {
         canDeleteSales:
           user.role === "ADMIN" || user.canDeleteSales === true,
+        canEditSales:
+          user.role === "ADMIN" || user.canEditSales === true,
+        historicalSalesEditingEnabled,
+        historicalSalesRequireApproval,
       },
       summary: {
         totalKg: totalKg,

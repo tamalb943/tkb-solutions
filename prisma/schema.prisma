@@ -16,10 +16,6 @@ enum UserRole {
   STAFF
 }
 
-enum OwnerType {
-  BEPARI
-  PAIKAR
-}
 
 enum PaymentMethod {
   CASH
@@ -94,7 +90,6 @@ model UserProfile {
   canEditBeparis          Boolean  @default(false)
   canDeleteBeparis        Boolean  @default(false)
   canAddPaikars           Boolean  @default(false)
-  canManageGoods          Boolean  @default(false)
   canAddSales             Boolean  @default(false)
   canEditSales            Boolean  @default(false)
   canDeleteSales          Boolean  @default(false)
@@ -113,12 +108,10 @@ model UserProfile {
   updatedAt               DateTime @updatedAt
 
   salesCreated          Sale[]          @relation("SaleCreatedBy")
-  receiptsCreated       GoodsReceipt[]  @relation("ReceiptCreatedBy")
   paikarPayments        PaikarPayment[] @relation("PaikarPaymentCreatedBy")
   bepariPayments        BepariPayment[] @relation("BepariPaymentCreatedBy")
   cashEntries           CashbookEntry[] @relation("CashEntryCreatedBy")
   bankEntries           BankbookEntry[] @relation("BankEntryCreatedBy")
-  expensesCreated       Expense[]       @relation("ExpenseCreatedBy")
   invoicesCreated       BepariInvoice[] @relation("InvoiceCreatedBy")
   paikarInvoicesCreated PaikarInvoice[] @relation("PaikarInvoiceCreatedBy")
   dailyClosings         DailyClosing[]  @relation("ClosingCreatedBy")
@@ -138,8 +131,6 @@ model Bepari {
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
-
-  goodsReceipts GoodsReceipt[]
   sales         Sale[]
   invoices      BepariInvoice[]
   payments      BepariPayment[]
@@ -157,8 +148,6 @@ model Paikar {
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
-
-  goodsReceipts GoodsReceipt[]
   sales         Sale[]
   payments      PaikarPayment[]
   invoices      PaikarInvoice[]
@@ -171,8 +160,6 @@ model FishType {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  goodsReceipts   GoodsReceipt[]
   sales           Sale[]
   commissionTiers CommissionTier[]
 }
@@ -191,59 +178,23 @@ model CommissionTier {
   @@index([fishTypeId, minPrice])
 }
 
-model GoodsReceipt {
-  id              String    @id @default(cuid())
-  ownerType       OwnerType
-  bepariId        String?
-  paikarId        String?
-  fishTypeId      String
-  receivedAt      DateTime  @default(now())
-  sacksReceived   Int       @default(0)
-  cratesReceived  Int       @default(0)
-  basketsReceived Int       @default(0)
-  weightKg        Decimal?  @db.Decimal(14, 3)
-  notes           String?
-  createdById     String?   @db.Uuid
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
 
-  bepari    Bepari?       @relation(fields: [bepariId], references: [id])
-  paikar    Paikar?       @relation(fields: [paikarId], references: [id])
-  fishType  FishType      @relation(fields: [fishTypeId], references: [id])
-  createdBy UserProfile?  @relation("ReceiptCreatedBy", fields: [createdById], references: [id])
-  returns   GoodsReturn[]
-
-  @@index([receivedAt])
-  @@index([ownerType, bepariId, paikarId])
-}
-
-model GoodsReturn {
-  id              String   @id @default(cuid())
-  goodsReceiptId  String
-  returnedAt      DateTime @default(now())
-  sacksReturned   Int      @default(0)
-  cratesReturned  Int      @default(0)
-  basketsReturned Int      @default(0)
-  weightKg        Decimal? @db.Decimal(14, 3)
-  notes           String?
-  createdAt       DateTime @default(now())
-
-  goodsReceipt GoodsReceipt @relation(fields: [goodsReceiptId], references: [id])
-
-  @@index([goodsReceiptId])
-}
 
 model DailyTukka {
   id        String    @id @default(cuid())
   date      DateTime  @unique @db.Date
   isClosed  Boolean   @default(false)
   closedAt  DateTime?
-  notes     String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  notes      String?
+  deletedAt  DateTime?
+  deletedById String?  @db.Uuid
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   sales   Sale[]
   closing DailyClosing?
+
+  @@index([deletedAt])
 }
 
 model Sale {
@@ -494,31 +445,7 @@ model BankbookEntry {
   @@index([transferGroupId])
 }
 
-model ExpenseCategory {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
 
-  expenses Expense[]
-}
-
-model Expense {
-  id          String        @id @default(cuid())
-  categoryId  String
-  amount      Decimal       @db.Decimal(14, 2)
-  expenseDate DateTime      @default(now())
-  description String
-  method      PaymentMethod @default(CASH)
-  reference   String?
-  createdById String?       @db.Uuid
-  createdAt   DateTime      @default(now())
-
-  category  ExpenseCategory @relation(fields: [categoryId], references: [id])
-  createdBy UserProfile?    @relation("ExpenseCreatedBy", fields: [createdById], references: [id])
-
-  @@index([expenseDate])
-}
 
 model DailyClosing {
   id           String   @id @default(cuid())
@@ -529,9 +456,13 @@ model DailyClosing {
   notes        String?
   closedById   String?  @db.Uuid
   closedAt     DateTime @default(now())
+  deletedAt    DateTime?
+  deletedById  String?  @db.Uuid
 
   dailyTukka DailyTukka   @relation(fields: [date], references: [date])
   closedBy   UserProfile? @relation("ClosingCreatedBy", fields: [closedById], references: [id])
+
+  @@index([deletedAt])
 }
 
 model BusinessSetting {

@@ -7,7 +7,7 @@ import AppSidebar from "@/components/layout/app-sidebar";
 
 type Person = { id: string; name: string };
 type Fish = { id: string; name: string };
-type BagInput = { weight: string; indicator: "B" | "P" | "K" };
+type BagInput = { weight: string; indicator: "B" | "P" | "K" | "H" | "T" };
 
 type Sale = {
   id: string;
@@ -311,7 +311,7 @@ export default function TukkaPage() {
     e.preventDefault();
     setError("");
 
-    if (!paikarId || !bepariId || !fishTypeId || bags.some((bag) => !bag.weight || Number(bag.weight) <= 0 || !["B", "P", "K"].includes(bag.indicator))) {
+    if (!paikarId || !bepariId || !fishTypeId || bags.some((bag) => !bag.weight || Number(bag.weight) <= 0 || !["B", "P", "K", "H", "T"].includes(bag.indicator))) {
       setError(t.required);
       return;
     }
@@ -645,6 +645,8 @@ export default function TukkaPage() {
                       <option value="B">B</option>
                       <option value="P">P</option>
                       <option value="K">K</option>
+                      <option value="H">H</option>
+                      <option value="T">T</option>
                     </select>
                   </div>
                   {bags.length > 1 && (

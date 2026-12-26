@@ -51,6 +51,14 @@ export async function GET(request: Request) {
         user.role === "ADMIN" ||
         (user.role === "MANAGEMENT" && user.canDeleteSales === true),
     };
+    console.info("[DAILY TUKKA AUTH DEBUG]", {
+      role: user.role,
+      isActive: user.isActive,
+      canAddSales: user.canAddSales,
+      canEditSales: user.canEditSales,
+      canDeleteSales: user.canDeleteSales,
+      calculatedPermissions: permissions,
+    });
 
     const dailyTukka = await prisma.dailyTukka.findUnique({
       where: { date },
@@ -162,10 +170,10 @@ export async function POST(request: Request) {
 
     if (bagEntries.some((bag) =>
       !Number.isFinite(bag.weight) || bag.weight <= 0 ||
-      !["B", "P", "K"].includes(bag.indicator)
+      !["B", "P", "K", "H", "T"].includes(bag.indicator)
     )) {
       return NextResponse.json(
-        { error: "Each bag needs a valid weight and B, P or K indicator." },
+        { error: "Each bag needs a valid weight and B, P, K, H or T indicator." },
         { status: 400 }
       );
     }
