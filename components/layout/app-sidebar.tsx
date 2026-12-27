@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import Image from "next/image";
 
 import { useEffect, useState } from "react";
@@ -150,9 +150,9 @@ export default function AppSidebar() {
   }
 
   return (
-    <aside className="relative z-40 w-full shrink-0 bg-[#17243a] text-white md:sticky md:top-0 md:flex md:h-screen md:w-64 md:flex-col md:self-start">
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 md:block md:px-6 md:py-6">
-        <div className="mb-3 flex items-center gap-3">
+    <aside className="relative z-50 w-full shrink-0 bg-[#17243a] text-white md:sticky md:top-0 md:flex md:h-screen md:w-64 md:flex-col md:self-start">
+      <div className="fixed left-3 right-3 top-3 z-[60] flex items-center justify-between rounded-2xl border border-white/10 bg-[#17243a]/95 px-4 py-2 shadow-xl shadow-slate-900/20 backdrop-blur-xl md:static md:rounded-none md:border-0 md:border-b md:border-white/10 md:bg-[#17243a] md:px-6 md:py-6 md:shadow-none md:backdrop-blur-none">
+        <div className="mb-0 flex items-center gap-3 md:mb-3">
           <Image
             src="/tkb-logo-final.png"
             alt="TKB Logo"
@@ -169,13 +169,13 @@ export default function AppSidebar() {
             <span className="block text-[15px] font-normal tracking-[0.12em] text-[#d6b36a]">SOLUTIONS</span>
           </div>
         </div>
-        <p className="mt-2 text-xs text-slate-300">
+        <p className="mt-2 hidden text-xs text-slate-300 md:block">
           M/s Tapan Kumar Barua
         </p>
         <button
           type="button"
           onClick={() => setIsMobileMenuOpen((open) => !open)}
-          aria-label={isMobileMenuOpen ? (locale === "bn" ? "মেনু বন্ধ করুন" : "Close navigation menu") : (locale === "bn" ? "মেনু খুলুন" : "Open navigation menu")}
+          aria-label={isMobileMenuOpen ? (locale === "bn" ? "à¦®à§‡à¦¨à§ à¦¬à¦¨à§à¦§ à¦•à¦°à§à¦¨" : "Close navigation menu") : (locale === "bn" ? "à¦®à§‡à¦¨à§ à¦–à§à¦²à§à¦¨" : "Open navigation menu")}
           aria-expanded={isMobileMenuOpen}
           aria-controls="tkb-mobile-navigation"
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#c49a45] md:hidden"
@@ -184,9 +184,11 @@ export default function AppSidebar() {
         </button>
       </div>
 
+      <div className="h-[4.5rem] md:hidden" />
+
       <nav
         id="tkb-mobile-navigation"
-        className={`${isMobileMenuOpen ? "block" : "hidden"} max-h-[calc(100dvh-5rem)] overflow-y-auto p-4 md:block md:min-h-0 md:flex-1 md:overflow-y-auto`}
+        className={`${isMobileMenuOpen ? "block" : "hidden"} fixed left-3 right-3 top-[4.5rem] z-50 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:left-auto md:right-auto md:top-auto md:z-auto md:max-h-none md:flex-1 md:rounded-none md:border-0 md:bg-[#17243a] md:p-4 md:shadow-none md:backdrop-blur-none`}
       >
         <p className="mb-3 px-3 text-xs font-semibold tracking-widest text-[#d6b36a]">
           {t.navigation}
@@ -227,13 +229,13 @@ export default function AppSidebar() {
         </div>
       </nav>
 
-      <div className={`${isMobileMenuOpen ? "block" : "hidden"} border-t border-white/10 p-4 md:block`}>
+      <div className={`${isMobileMenuOpen ? "block" : "hidden"} fixed bottom-3 left-3 right-3 z-50 rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:rounded-none md:border-t md:border-x-0 md:border-b-0 md:bg-[#17243a] md:shadow-none md:backdrop-blur-none`}>
         {logoutError && (
           <p role="alert" className="mb-3 rounded-lg bg-red-500/10 p-2 text-xs text-red-200">
             {logoutError}
           </p>
         )}
-        <p className="text-xs text-slate-400">TKB Solutions © 2026</p>
+        <p className="text-xs text-slate-400">TKB Solutions Â© 2026</p>
         <button
   onClick={handleLogout}
   disabled={loggingOut}
