@@ -499,8 +499,8 @@ export default function CashbookPage() {
             </button>
           </form>
         )}
-        <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <form onSubmit={submitEntry} className={`${cardClass} space-y-4`}>
+        <section className="space-y-6">
+          <form onSubmit={submitEntry} className={`${cardClass} mx-auto w-full max-w-3xl space-y-4`}>
             <h2 className="text-lg font-bold text-[#17243a]">
               {bn ? "নতুন ক্যাশ এন্ট্রি" : "New Cash Entry"}
             </h2>
@@ -605,7 +605,7 @@ export default function CashbookPage() {
             </button>
           </form>
 
-          <div className={`${cardClass} space-y-4`}>
+          <div className={`${cardClass} w-full min-w-0 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-bold text-[#17243a]">
                 {bn ? "ক্যাশ লেনদেনের ইতিহাস" : "Cash Transaction History"}
@@ -695,13 +695,14 @@ export default function CashbookPage() {
                 )}
               </div>
               <div className="max-h-[620px] overflow-auto rounded-lg">
-                <table className="w-full min-w-[760px] table-fixed text-left text-sm">
+                <table className="w-full min-w-[960px] table-fixed text-left text-sm">
                   <colgroup>
-                    <col className="w-[112px]" />
-                    <col />
-                    <col className="w-[90px]" />
-                    <col className="w-[145px]" />
-                    {userRole === "ADMIN" && <col className="w-[135px]" />}
+                    <col className="w-[44px]" />
+                    <col className="w-[120px]" />
+                    <col className="w-[360px]" />
+                    <col className="w-[110px]" />
+                    <col className="w-[150px]" />
+                    {userRole === "ADMIN" && <col className="w-[170px]" />}
                   </colgroup>
                   <thead>
                     <tr className="sticky top-0 z-10 border-b border-[#e7e1d5] bg-white text-xs text-slate-500">
