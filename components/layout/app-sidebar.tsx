@@ -69,7 +69,7 @@ const menu = [
   { key: "bankbook", icon: "BB", path: "/bankbook" },
   { key: "reports", icon: "RP", path: "/reports" },
   { key: "aiAnalyst", icon: "AI", path: "/ai-analyst" },
-  { key: "settings", icon: "ST", path: "/settings" },
+
   { key: "staff", icon: "SF", path: "/staff" },
 ] as const;
 
