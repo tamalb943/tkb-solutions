@@ -29,6 +29,12 @@ type Analytics = {
     completedSalesCount: number;
   };
   charts: {
+    dailyTrend: {
+      date: string;
+      sales: number;
+      commission: number;
+      kg: number;
+    }[];
     fishPerformance: {
       fishType: string;
       sales: number;
