@@ -95,7 +95,22 @@ export default function PaymentsPage() {
   const [paikarDate, setPaikarDate] = useState(today());
   const [paikarReference, setPaikarReference] = useState("");
   const [paikarNotes, setPaikarNotes] = useState("");
+  const [paikarHistoryDate, setPaikarHistoryDate] = useState(today());
 
+  const selectedPaikarPayments = useMemo(() => {
+    if (!paikarHistoryDate) return paikarPayments;
+    return paikarPayments.filter(
+      (payment) => String(payment.paymentDate || "").slice(0, 10) === paikarHistoryDate
+    );
+  }, [paikarPayments, paikarHistoryDate]);
+
+  const selectedPaikarTotal = useMemo(
+    () => selectedPaikarPayments.reduce(
+      (total, payment) => total + Number(payment.amount || 0),
+      0
+    ),
+    [selectedPaikarPayments]
+  );
   const api = useCallback(async (url: string, options?: RequestInit) => {
     const response = await fetch(url, {
       ...options,
@@ -498,23 +513,137 @@ async function submitBepari(event: React.FormEvent) {
               </button>
             </form>
 
-            <div className={cardClass}>
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#17243a]">{bn ? "পাইকার পেমেন্ট হিস্ট্রি" : "Paikar Payment History"}</h2>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">{paikarPayments.length}</span>
-              </div>
-              {loading ? <p className="py-8 text-center text-sm text-slate-500">{bn ? "লোড হচ্ছে..." : "Loading..."}</p> : paikarPayments.length === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-500">{bn ? "কোনো পেমেন্ট পাওয়া যায়নি" : "কোনো পেমেন্ট পাওয়া যায়নি"}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-left text-sm">
-                    <thead><tr className="border-b border-slate-200 text-xs text-slate-500"><th className="pb-3">Receipt</th><th className="pb-3">Date</th><th className="pb-3">Paikar</th><th className="pb-3 text-right">Amount</th><th className="pb-3 text-right">Actions</th></tr></thead>
-                    <tbody>
-                      {paikarPayments.map((p) => <tr key={p.id} className="border-b border-slate-100 last:border-0"><td className="py-3 text-slate-600">{p.receiptNumber || "—"}</td><td className="py-3 text-slate-600">{new Date(p.paymentDate).toLocaleDateString()}</td><td className="py-3 font-medium text-slate-800">{p.paikar?.id ? <Link href={`/${locale}/paikars/${p.paikar.id}`} className="text-blue-700 hover:text-blue-900 hover:underline">{p.paikar.name}</Link> : (p.paikar?.name || "—")}</td><td className="py-3 text-right font-semibold text-[#17243a]">{money(p.amount)}</td><td className="py-3 text-right"><div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => editPayment("paikar", p)} className="text-xs font-semibold text-blue-700 hover:underline">Edit</button><button type="button" disabled={saving} onClick={() => deletePayment("paikar", p)} className="text-xs font-semibold text-red-700 hover:underline">Delete</button></div></td></tr>)}
-                    </tbody>
-                  </table>
+            <div className="overflow-hidden rounded-2xl border border-[#e7e1d5] bg-white shadow-sm">
+              <div className="border-b border-[#eee8dc] bg-gradient-to-r from-[#17243a] to-[#263b5b] p-5 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#d9bd7b]">
+                      {bn ? "পেমেন্ট রেকর্ড" : "PAYMENT RECORDS"}
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold">
+                      {bn ? "পাইকার পেমেন্ট হিস্ট্রি" : "Paikar Payment History"}
+                    </h2>
+                  </div>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-sm font-semibold">
+                    {selectedPaikarPayments.length} {bn ? "টি পেমেন্ট" : "payments"}
+                  </span>
                 </div>
-              )}
+              </div>
+
+              <div className="space-y-4 p-4 sm:p-5">
+                <div className="flex flex-col gap-3 rounded-xl border border-[#eee8dc] bg-[#faf9f5] p-4 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="w-full sm:max-w-xs">
+                    <label htmlFor="paikar-history-date" className="mb-1.5 block text-sm font-semibold text-[#17243a]">
+                      {bn ? "পেমেন্টের তারিখ নির্বাচন করুন" : "Filter by payment date"}
+                    </label>
+                    <input
+                      id="paikar-history-date"
+                      type="date"
+                      value={paikarHistoryDate}
+                      onChange={(e) => setPaikarHistoryDate(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setPaikarHistoryDate(today())}
+                      className="rounded-lg border border-[#c49a45] bg-[#fbf5e8] px-3 py-2.5 text-sm font-semibold text-[#8b6423] hover:bg-[#f5ecd9]">
+                      {bn ? "আজ" : "Today"}
+                    </button>
+                    <button type="button" onClick={() => setPaikarHistoryDate("")}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                      {bn ? "সব তারিখ" : "All dates"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#eadfc7] bg-[#fbf5e8] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#8b6423]">
+                      {bn ? "নির্বাচিত তারিখের মোট পেমেন্ট" : "Total payments for selected date"}
+                    </p>
+                    <p className="mt-2 text-2xl font-bold tracking-tight text-[#17243a]">
+                      {money(selectedPaikarTotal)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {paikarHistoryDate || (bn ? "সকল তারিখ" : "All dates")}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      {bn ? "পেমেন্টের সংখ্যা" : "Number of payments"}
+                    </p>
+                    <p className="mt-2 text-2xl font-bold text-[#17243a]">
+                      {selectedPaikarPayments.length}
+                    </p>
+                  </div>
+                </div>
+
+                {loading ? (
+                  <p className="py-10 text-center text-sm text-slate-500">
+                    {bn ? "লোড হচ্ছে..." : "Loading payments..."}
+                  </p>
+                ) : selectedPaikarPayments.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-12 text-center">
+                    <p className="font-semibold text-slate-600">
+                      {bn ? "এই তারিখে কোনো পেমেন্ট পাওয়া যায়নি" : "No payments found for this date"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {bn ? "অন্য তারিখ নির্বাচন করুন অথবা সব তারিখ দেখুন" : "Choose another date or view all dates"}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-slate-200">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[620px] text-left text-sm">
+                        <thead className="bg-[#f7f5ef] text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">{bn ? "রসিদ" : "Receipt"}</th>
+                            <th className="px-4 py-3">{bn ? "তারিখ" : "Date"}</th>
+                            <th className="px-4 py-3">{bn ? "পাইকার" : "Paikar"}</th>
+                            <th className="px-4 py-3 text-right">{bn ? "পরিমাণ" : "Amount"}</th>
+                            <th className="px-4 py-3 text-right">{bn ? "অ্যাকশন" : "Actions"}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {selectedPaikarPayments.map((p) => (
+                            <tr key={p.id} className="transition hover:bg-[#fcfbf8]">
+                              <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{p.receiptNumber || "—"}</td>
+                              <td className="whitespace-nowrap px-4 py-3 text-slate-600">{new Date(p.paymentDate).toLocaleDateString()}</td>
+                              <td className="px-4 py-3 font-medium text-slate-800">
+                                {p.paikar?.id ? (
+                                  <Link href={`/${locale}/paikars/${p.paikar.id}`} className="text-blue-700 hover:underline">
+                                    {p.paikar.name}
+                                  </Link>
+                                ) : (p.paikar?.name || "—")}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-[#17243a]">{money(p.amount)}</td>
+                              <td className="whitespace-nowrap px-4 py-3">
+                                <div className="flex justify-end gap-3">
+                                  <button type="button" disabled={saving} onClick={() => editPayment("paikar", p)}
+                                    className="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                                    {bn ? "এডিট" : "Edit"}
+                                  </button>
+                                  <button type="button" disabled={saving} onClick={() => deletePayment("paikar", p)}
+                                    className="rounded-md px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                                    {bn ? "ডিলিট" : "Delete"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="border-t-2 border-[#e7e1d5] bg-[#faf9f5]">
+                          <tr>
+                            <td colSpan={3} className="px-4 py-3 font-bold text-[#17243a]">{bn ? "মোট" : "TOTAL"}</td>
+                            <td className="px-4 py-3 text-right font-bold tabular-nums text-[#17243a]">{money(selectedPaikarTotal)}</td>
+                            <td />
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </section>
         )}
