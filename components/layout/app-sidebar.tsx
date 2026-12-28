@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import Image from "next/image";
 
 import { useEffect, useState } from "react";
@@ -151,25 +151,25 @@ export default function AppSidebar() {
 
   return (
     <aside className="relative z-50 w-full shrink-0 bg-[#17243a] text-white md:sticky md:top-0 md:flex md:h-screen md:w-64 md:flex-col md:self-start">
-      <div className="fixed left-3 right-3 top-3 z-[60] flex items-center justify-between rounded-2xl border border-white/10 bg-[#17243a]/95 px-4 py-2 shadow-xl shadow-slate-900/20 backdrop-blur-xl md:static md:rounded-none md:border-0 md:border-b md:border-white/10 md:bg-[#17243a] md:px-6 md:py-6 md:shadow-none md:backdrop-blur-none">
-        <div className="mb-0 flex items-center gap-3 md:mb-3">
+      <div className="fixed left-3 right-3 top-3 z-[60] flex items-center justify-between rounded-2xl border border-white/10 bg-[#17243a]/95 px-4 py-2 shadow-xl shadow-slate-900/20 backdrop-blur-xl md:static md:flex-col md:items-center md:justify-start md:w-full md:rounded-none md:border-0 md:border-b md:border-white/10 md:bg-[#17243a] md:px-6 md:py-6 md:shadow-none md:backdrop-blur-none">
+        <div className="mb-0 flex w-full items-center justify-center gap-3 md:mb-0">
           <Image
             src="/tkb-logo-final.png"
             alt="TKB Logo"
-            width={56}
+            width={48}
             height={56}
-            className="h-14 w-14 object-contain"
+            className="h-14 w-12 shrink-0 object-contain"
             priority
           />
           <div
-            className="font-sans text-[25px] font-bold leading-[0.85] tracking-wide text-white"
+            className="font-sans text-[24px] font-bold leading-tight tracking-wide text-white"
             style={{ fontFamily: "Helvetica, Arial, sans-serif" }}
           >
             TKB
-            <span className="block text-[15px] font-normal tracking-[0.12em] text-[#d6b36a]">SOLUTIONS</span>
+            <span className="block text-[12px] font-normal tracking-[0.12em] text-[#d6b36a]">SOLUTIONS</span>
           </div>
         </div>
-        <p className="mt-2 hidden text-xs text-slate-300 md:block">
+        <p className="mt-3 hidden w-full text-center text-xs leading-5 text-slate-300 md:block">
           M/s Tapan Kumar Barua
         </p>
         <button
@@ -188,7 +188,7 @@ export default function AppSidebar() {
 
       <nav
         id="tkb-mobile-navigation"
-        className={`${isMobileMenuOpen ? "block" : "hidden"} fixed left-3 right-3 top-[4.5rem] z-50 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:left-auto md:right-auto md:top-auto md:z-auto md:max-h-none md:flex-1 md:rounded-none md:border-0 md:bg-[#17243a] md:p-4 md:shadow-none md:backdrop-blur-none`}
+        className={`${isMobileMenuOpen ? "block" : "hidden"} fixed left-3 right-3 top-[4.5rem] z-50 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:left-auto md:right-auto md:top-auto md:z-auto md:max-h-none md:!flex md:flex-1 md:flex-col md:rounded-none md:border-0 md:bg-[#17243a] md:p-4 md:shadow-none md:backdrop-blur-none`}
       >
         <p className="mb-3 px-3 text-xs font-semibold tracking-widest text-[#d6b36a]">
           {t.navigation}
@@ -229,7 +229,7 @@ export default function AppSidebar() {
         </div>
       </nav>
 
-      <div className={`${isMobileMenuOpen ? "block" : "hidden"} fixed bottom-3 left-3 right-3 z-50 rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:rounded-none md:border-t md:border-x-0 md:border-b-0 md:bg-[#17243a] md:shadow-none md:backdrop-blur-none`}>
+      <div className={`${isMobileMenuOpen ? "block" : "hidden"} fixed bottom-3 left-3 right-3 z-50 rounded-2xl border border-white/10 bg-[#17243a]/98 p-4 shadow-2xl backdrop-blur-xl md:static md:!block md:rounded-none md:border-t md:border-x-0 md:border-b-0 md:bg-[#17243a] md:shadow-none md:backdrop-blur-none`}>
         {logoutError && (
           <p role="alert" className="mb-3 rounded-lg bg-red-500/10 p-2 text-xs text-red-200">
             {logoutError}
