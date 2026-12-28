@@ -195,27 +195,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const body = await request.json();
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid request data." }, { status: 400 });
     }
 
-    const body = await request.json();
     const entryType = String(body.entryType || "");
-    const amount = Number(body.amount);
-    const entryDate = body.entryDate
-      ? new Date(`${body.entryDate}T12:00:00+06:00`)
-      : new Date();
+    const rawAmount = String(body.amount ?? "").trim();
+    const amount = Number(rawAmount);
 
     if (!["DEPOSIT", "WITHDRAWAL"].includes(entryType)) {
       return NextResponse.json({ error: "Invalid transaction type." }, { status: 400 });
     }
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json({ error: "Enter a valid amount." }, { status: 400 });
+    if (
+      !/^\d+(?:\.\d{1,2})?$/.test(rawAmount) ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > 999999999999.99
+    ) {
+      return NextResponse.json({ error: "Enter a valid amount (maximum 2 decimal places)." }, { status: 400 });
     }
 
-    if (Number.isNaN(entryDate.getTime())) {
-      return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+    let entryDate = new Date();
+
+    if (body.entryDate !== undefined && body.entryDate !== null && body.entryDate !== "") {
+      const dateValue = String(body.entryDate);
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+        return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+      }
+
+      entryDate = new Date(`${dateValue}T12:00:00+06:00`);
+
+      if (
+        Number.isNaN(entryDate.getTime()) ||
+        entryDate.toISOString().slice(0, 10) !== dateValue
+      ) {
+        return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+      }
     }
 
     const allowed =
@@ -233,6 +252,14 @@ export async function POST(request: NextRequest) {
     const description = String(body.description || "").trim() ||
       (entryType === "DEPOSIT" ? "Bank deposit" : "Bank withdrawal");
     const reference = body.reference ? String(body.reference).trim() : null;
+
+    if (description.length > 200) {
+      return NextResponse.json({ error: "Description cannot exceed 200 characters." }, { status: 400 });
+    }
+
+    if (reference && reference.length > 100) {
+      return NextResponse.json({ error: "Reference cannot exceed 100 characters." }, { status: 400 });
+    }
     const linkCashbook = body.linkCashbook !== false;
 
     if (!linkCashbook && user.role !== "ADMIN") {
@@ -304,7 +331,7 @@ export async function POST(request: NextRequest) {
       });
 
       return { bankEntry, cashEntry };
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json(
       { success: true, ...result },
@@ -312,16 +339,17 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const isConflict = typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
 
     console.error("Bankbook POST:", error);
 
     return NextResponse.json(
       {
-        error: message === "DAY_CLOSED"
+        error: isConflict ? "Another bankbook update occurred. Please try again." : message === "DAY_CLOSED"
           ? "This business day is closed. Reopen it before recording entries."
           : "Unable to save bankbook transaction.",
       },
-      { status: message === "DAY_CLOSED" ? 409 : 500 }
+      { status: isConflict || message === "DAY_CLOSED" ? 409 : 500 }
     );
   }
 }
@@ -393,7 +421,7 @@ export async function PATCH(request: NextRequest) {
           },
         });
         return { id: chequeId, isCleared: true };
-      });
+      }, { isolationLevel: "Serializable" });
       return NextResponse.json({ success: true, entry: cleared, message: "Cheque cleared successfully." });
     }
 
@@ -503,7 +531,7 @@ export async function PATCH(request: NextRequest) {
           adjustmentType: difference === 0 ? null : difference > 0 ? "DEPOSIT" : "WITHDRAWAL",
           adjustment,
         };
-      });
+      }, { isolationLevel: "Serializable" });
 
       return NextResponse.json({
         success: true,
@@ -623,16 +651,17 @@ export async function PATCH(request: NextRequest) {
       });
 
       return updated;
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({ success: true, entry: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const isConflict = typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
     console.error("Bankbook PATCH:", error);
 
     return NextResponse.json(
       {
-        error: message === "DAY_CLOSED"
+        error: isConflict ? "Another bankbook update occurred. Please try again." : message === "DAY_CLOSED"
           ? "This business day is closed."
           : message === "ENTRY_NOT_FOUND"
             ? "Bankbook entry not found."
@@ -649,7 +678,7 @@ export async function PATCH(request: NextRequest) {
                       : "Unable to update bankbook.",
       },
       {
-        status: ["DAY_CLOSED", "OPENING_BALANCE_LOCKED", "PAYMENT_LINKED_ENTRY", "CHEQUE_ALREADY_CLEARED", "INVALID_CHEQUE_LINK", "CHEQUE_AMOUNT_MISMATCH"].includes(message)
+        status: isConflict ? 409 : ["DAY_CLOSED", "OPENING_BALANCE_LOCKED", "PAYMENT_LINKED_ENTRY", "CHEQUE_ALREADY_CLEARED", "INVALID_CHEQUE_LINK", "CHEQUE_AMOUNT_MISMATCH"].includes(message)
           ? (message === "ENTRY_NOT_FOUND" ? 404 : 409)
           : message === "ENTRY_NOT_FOUND" ? 404 : 500,
       }
@@ -736,24 +765,32 @@ export async function DELETE(request: NextRequest) {
           },
         },
       });
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const isConflict = typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+
     console.error("Bankbook DELETE:", error);
 
     return NextResponse.json(
       {
-        error: message === "DAY_CLOSED"
-          ? "This business day is closed."
-          : message === "ENTRY_NOT_FOUND"
-            ? "Bankbook entry not found."
-            : message === "PAYMENT_LINKED_ENTRY"
-              ? "This entry belongs to a payment. Delete the payment from its original payment screen."
-              : "Unable to delete bankbook entry.",
+        error: isConflict
+          ? "Another bankbook update occurred. Please try again."
+          : message === "DAY_CLOSED"
+            ? "This business day is closed."
+            : message === "ENTRY_NOT_FOUND"
+              ? "Bankbook entry not found."
+              : message === "PAYMENT_LINKED_ENTRY"
+                ? "This entry belongs to a payment. Delete the payment from its original payment screen."
+                : "Unable to delete bankbook entry.",
       },
-      { status: message === "DAY_CLOSED" || message === "LINKED_ENTRY_MISSING" || message === "PAYMENT_LINKED_ENTRY" ? 409 : message === "ENTRY_NOT_FOUND" ? 404 : 500 }
+      {
+        status: isConflict || message === "DAY_CLOSED" || message === "LINKED_ENTRY_MISSING" || message === "PAYMENT_LINKED_ENTRY"
+          ? 409
+          : message === "ENTRY_NOT_FOUND" ? 404 : 500
+      }
     );
   }
 }

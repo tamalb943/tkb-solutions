@@ -19,7 +19,7 @@ function dayStart(date: Date) {
 }
 
 function hasAccess(role: string) {
-  return role === "ADMIN" || role === "MANAGEMENT";
+  return role === "ADMIN";
 }
 
 export async function DELETE(_request: Request, { params }: RouteContext) {

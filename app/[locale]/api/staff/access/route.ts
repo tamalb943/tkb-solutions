@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 
@@ -19,7 +19,7 @@ export async function GET() {
     if (error || !user) {
       return NextResponse.json(
         { isAdmin: false },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -43,19 +43,20 @@ export async function GET() {
     if (!profile || !profile.isActive) {
       return NextResponse.json(
         { isAdmin: false },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 
-    return NextResponse.json({
-      isAdmin: profile.role === "ADMIN",
-    });
+    return NextResponse.json(
+      { isAdmin: profile.role === "ADMIN" },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     console.error("Staff access check failed:", error);
 
     return NextResponse.json(
       { isAdmin: false },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 
@@ -20,7 +20,7 @@ export async function DELETE(
       );
     }
 
-    if (user.role !== "ADMIN" && user.role !== "MANAGEMENT") {
+    if (user.role !== "ADMIN") {
       return NextResponse.json(
         { error: "Only Admin and Management can permanently delete invoices." },
         { status: 403 }

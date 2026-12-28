@@ -1,8 +1,16 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserProfile } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+function isTransactionConflict(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2034"
+  );
+}
 
 async function getAdmin() {
   const user = await getCurrentUserProfile();
@@ -58,7 +66,14 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid request data." },
+        { status: 400 }
+      );
+    }
 
     const businessName =
       typeof body.businessName === "string"
@@ -75,6 +90,13 @@ export async function PATCH(request: NextRequest) {
 
     const reason =
       typeof body.reason === "string" ? body.reason.trim() : "";
+
+    if (reason.length > 500) {
+      return NextResponse.json(
+        { success: false, error: "Reason cannot exceed 500 characters." },
+        { status: 400 }
+      );
+    }
 
     if (
       businessName !== undefined &&
@@ -207,6 +229,8 @@ export async function PATCH(request: NextRequest) {
       });
 
       return settings;
+    }, {
+      isolationLevel: "Serializable",
     });
 
     return NextResponse.json({
@@ -216,6 +240,15 @@ export async function PATCH(request: NextRequest) {
     });
   } catch (error) {
     console.error("Settings PATCH error:", error);
+    if (isTransactionConflict(error)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Settings changed concurrently. Refresh and try again.",
+        },
+        { status: 409 }
+      );
+    }
 
     if (
       error instanceof Error &&

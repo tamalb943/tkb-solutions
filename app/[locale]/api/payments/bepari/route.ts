@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
 
       if (invoiceId) {
         const invoice = await tx.bepariInvoice.findFirst({
-          where: { id: invoiceId, bepariId, status: "ISSUED" },
+          where: { id: invoiceId, bepariId, status: "ISSUED", deletedAt: null },
         });
         if (!invoice) throw new Error("INVOICE_NOT_FOUND");
 
@@ -164,11 +164,21 @@ export async function POST(request: NextRequest) {
       });
 
       return payment;
+    }, {
+      isolationLevel: "Serializable",
     });
 
     return NextResponse.json({ success: true, payment: result }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") {
+      console.error("Bepari payment POST transaction conflict:", error);
+      return NextResponse.json(
+        { error: "Payment data changed concurrently. Refresh and try again." },
+        { status: 409 }
+      );
+    }
     const known: Record<string, { status: number; error: string }> = {
       BEPARI_NOT_FOUND: { status: 404, error: "Bepari not found." },
       INVOICE_NOT_FOUND: { status: 404, error: "Invoice not found." },
@@ -209,7 +219,7 @@ export async function PATCH(request: NextRequest) {
       });
       if (days.length) throw new Error("DAY_CLOSED");
       if (old.invoiceId) {
-        const invoice = await tx.bepariInvoice.findUnique({ where: { id: old.invoiceId } });
+        const invoice = await tx.bepariInvoice.findFirst({ where: { id: old.invoiceId, deletedAt: null } });
         if (!invoice || invoice.status !== "ISSUED") throw new Error("INVOICE_NOT_FOUND");
         const paid = await tx.bepariPayment.aggregate({ where: { invoiceId: old.invoiceId, status: "PAID", id: { not: id } }, _sum: { amount: true } });
         const outstanding = Number(invoice.netPayable) - Number(paid._sum.amount || 0);
@@ -233,10 +243,20 @@ export async function PATCH(request: NextRequest) {
       }
       await tx.auditLog.create({ data: { userId: auth.user!.id, action: "UPDATE", entity: "BepariPayment", entityId: id, oldData: { amount: String(old.amount), method: old.method, paymentDate: old.paymentDate.toISOString() }, newData: { amount, method, paymentDate: paymentDate.toISOString() }, description: "Bepari payment updated." } });
       return updated;
+    }, {
+      isolationLevel: "Serializable",
     });
     return NextResponse.json({ success: true, payment: result });
   } catch (e) {
     const m = e instanceof Error ? e.message : "";
+
+    if (typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "P2034") {
+      console.error("Bepari payment PATCH transaction conflict:", e);
+      return NextResponse.json(
+        { error: "Payment data changed concurrently. Refresh and try again." },
+        { status: 409 }
+      );
+    }
     const map: Record<string, [number,string]> = { PAYMENT_NOT_FOUND:[404,"Payment not found."], DAY_CLOSED:[409,"Old or new business day is closed."], INVOICE_NOT_FOUND:[404,"Invoice not found."], EXCEEDS_OUTSTANDING:[400,"Payment exceeds invoice outstanding."], LEDGER_MISMATCH:[409,"Matching ledger entry is missing or ambiguous. No changes made."] };
     const v=map[m] || [500,"Unable to update payment."];
     console.error("Bepari payment PATCH:",e);
@@ -270,10 +290,19 @@ export async function DELETE(request: NextRequest) {
       }
       await tx.bepariPayment.delete({where:{id}});
       await tx.auditLog.create({data:{userId:auth.user!.id,action:"DELETE",entity:"BepariPayment",entityId:id,oldData:{amount:String(old.amount),method:old.method,paymentDate:old.paymentDate.toISOString()},description:"Bepari payment deleted."}});
+    }, {
+      isolationLevel: "Serializable",
     });
     return NextResponse.json({success:true});
   } catch(e) {
-    const m=e instanceof Error?e.message:""; const map:Record<string,[number,string]>={PAYMENT_NOT_FOUND:[404,"Payment not found."],DAY_CLOSED:[409,"Business day is closed."],LEDGER_MISMATCH:[409,"Matching ledger entry is missing or ambiguous. No changes made."]};
+    const m=e instanceof Error?e.message:"";
+    if (typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "P2034") {
+      console.error("Bepari payment DELETE transaction conflict:", e);
+      return NextResponse.json(
+        { error: "Payment data changed concurrently. Refresh and try again." },
+        { status: 409 }
+      );
+    } const map:Record<string,[number,string]>={PAYMENT_NOT_FOUND:[404,"Payment not found."],DAY_CLOSED:[409,"Business day is closed."],LEDGER_MISMATCH:[409,"Matching ledger entry is missing or ambiguous. No changes made."]};
     const v=map[m]||[500,"Unable to delete payment."]; console.error("Bepari payment DELETE:",e); return NextResponse.json({error:v[1]},{status:v[0]});
   }
 }

@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
 
     if (error || !data.user) {
       return NextResponse.json(
-        { success: false, error: error?.message || "Unable to create authentication account." },
+        { success: false, error: "Unable to create authentication account." },
         { status: 400 }
       );
     }
@@ -317,8 +317,9 @@ export async function PATCH(request: NextRequest) {
         });
 
       if (authError) {
+        console.error("Supabase staff email update failed:", authError);
         return NextResponse.json(
-          { success: false, error: authError.message },
+          { success: false, error: "Unable to update staff email." },
           { status: 400 }
         );
       }
@@ -374,8 +375,9 @@ export async function PATCH(request: NextRequest) {
       });
 
       if (error) {
+        console.error("Supabase staff password reset failed:", error);
         return NextResponse.json(
-          { success: false, error: error.message },
+          { success: false, error: "Unable to reset staff password." },
           { status: 400 }
         );
       }

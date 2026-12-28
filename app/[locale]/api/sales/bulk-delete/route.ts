@@ -1,6 +1,15 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/permissions";
+
+function isTransactionConflict(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2034"
+  );
+}
 
 export async function POST(request: Request) {
   try {
@@ -18,71 +27,86 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const rawIds: unknown[] = Array.isArray(body?.ids) ? body.ids : [];
 
-    const ids = Array.from(
-      new Set(
-        rawIds.filter(
-          (id): id is string =>
-            typeof id === "string" && id.trim().length > 0
-        )
-      )
-    );
-
-    if (ids.length === 0 || ids.length > 100) {
+    if (rawIds.length === 0 || rawIds.length > 100) {
       return NextResponse.json(
         { error: "Select between 1 and 100 sales." },
         { status: 400 }
       );
     }
 
-    const sales = await prisma.sale.findMany({
-      where: { id: { in: ids } },
-      include: {
-        dailyTukka: true,
-        paikar: true,
-        bepari: true,
-        fishType: true,
-        bags: { orderBy: { bagNumber: "asc" } },
-        invoiceItems: {
-          include: { invoice: { select: { status: true } } },
-        },
-        paikarInvoiceItems: { select: { id: true } },
-        paymentAllocations: { select: { id: true } },
-      },
-    });
-
-    if (sales.length !== ids.length) {
+    if (
+      !rawIds.every(
+        (id) => typeof id === "string" && id.trim().length > 0
+      )
+    ) {
       return NextResponse.json(
-        { error: "One or more selected sales were not found. Nothing was deleted." },
-        { status: 404 }
+        { error: "All selected sale IDs must be valid." },
+        { status: 400 }
       );
     }
 
-    const blockedSales: string[] = [];
+    const ids = Array.from(
+      new Set(rawIds.map((id) => (id as string).trim()))
+    );
 
-    for (const sale of sales) {
-      if (sale.dailyTukka.isClosed && auth.user.role !== "ADMIN") {
-        blockedSales.push(`${sale.id}: Tukka day is closed`);
-      } else if (sale.invoiceItems.length > 0) {
-        blockedSales.push(`${sale.id}: Linked to an invoice`);
-      } else if (sale.paikarInvoiceItems.length > 0) {
-        blockedSales.push(`${sale.id}: Linked to a Paikar invoice`);
-      } else if (sale.paymentAllocations.length > 0) {
-        blockedSales.push(`${sale.id}: Has allocated payments`);
-      }
-    }
-
-    if (blockedSales.length > 0) {
+    if (ids.length === 0 || ids.length > 100) {
       return NextResponse.json(
-        {
-          error: "Some selected sales cannot be deleted. Nothing was deleted.",
-          blockedSales,
-        },
-        { status: 409 }
+        { error: "Select between 1 and 100 valid sales." },
+        { status: 400 }
       );
     }
 
-    await prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
+        const sales = await tx.sale.findMany({
+          where: { id: { in: ids } },
+          include: {
+            dailyTukka: true,
+            paikar: true,
+            bepari: true,
+            fishType: true,
+            bags: { orderBy: { bagNumber: "asc" } },
+            invoiceItems: {
+              include: {
+                invoice: { select: { status: true } },
+              },
+            },
+            paikarInvoiceItems: {
+              select: { id: true },
+            },
+            paymentAllocations: {
+              select: { id: true },
+            },
+          },
+        });
+
+        if (sales.length !== ids.length) {
+          return {
+            status: "NOT_FOUND" as const,
+          };
+        }
+
+        const blockedSales: string[] = [];
+
+        for (const sale of sales) {
+          if (sale.dailyTukka.isClosed && auth.user.role !== "ADMIN") {
+            blockedSales.push(`${sale.id}: Tukka day is closed`);
+          } else if (sale.invoiceItems.length > 0) {
+            blockedSales.push(`${sale.id}: Linked to an invoice`);
+          } else if (sale.paikarInvoiceItems.length > 0) {
+            blockedSales.push(`${sale.id}: Linked to a Paikar invoice`);
+          } else if (sale.paymentAllocations.length > 0) {
+            blockedSales.push(`${sale.id}: Has allocated payments`);
+          }
+        }
+
+        if (blockedSales.length > 0) {
+          return {
+            status: "BLOCKED" as const,
+            blockedSales,
+          };
+        }
+
         for (const sale of sales) {
           const oldData = {
             paikarId: sale.paikarId,
@@ -95,11 +119,20 @@ export async function POST(request: Request) {
             totalBostaWeight: Number(sale.totalBostaWeight),
             totalBostaPrice: Number(sale.totalBostaPrice),
             finalWeight: Number(sale.finalWeight),
-            ratePerKg: sale.ratePerKg === null ? null : Number(sale.ratePerKg),
-            grossAmount: sale.grossAmount === null ? null : Number(sale.grossAmount),
-            finalTotalAmount: sale.finalTotalAmount === null ? null : Number(sale.finalTotalAmount),
-            commissionAmount: sale.commissionAmount === null ? null : Number(sale.commissionAmount),
-            netPayable: sale.netPayable === null ? null : Number(sale.netPayable),
+            ratePerKg:
+              sale.ratePerKg === null ? null : Number(sale.ratePerKg),
+            grossAmount:
+              sale.grossAmount === null ? null : Number(sale.grossAmount),
+            finalTotalAmount:
+              sale.finalTotalAmount === null
+                ? null
+                : Number(sale.finalTotalAmount),
+            commissionAmount:
+              sale.commissionAmount === null
+                ? null
+                : Number(sale.commissionAmount),
+            netPayable:
+              sale.netPayable === null ? null : Number(sale.netPayable),
             bags: sale.bags.map((bag) => ({
               bagNumber: bag.bagNumber,
               weightKg: Number(bag.weightKg),
@@ -108,7 +141,7 @@ export async function POST(request: Request) {
 
           await tx.auditLog.create({
             data: {
-              userId: auth.user!.id,
+              userId: auth.user.id,
               action: "DELETE",
               entity: "Sale",
               entityId: sale.id,
@@ -129,16 +162,55 @@ export async function POST(request: Request) {
             where: { id: sale.id },
           });
         }
+
+        return {
+          status: "SUCCESS" as const,
+          deletedCount: sales.length,
+        };
       },
-      { timeout: 30000 }
+      {
+        timeout: 30000,
+        isolationLevel: "Serializable",
+      }
     );
+
+    if (result.status === "NOT_FOUND") {
+      return NextResponse.json(
+        {
+          error:
+            "One or more selected sales were not found. Nothing was deleted.",
+        },
+        { status: 404 }
+      );
+    }
+
+    if (result.status === "BLOCKED") {
+      return NextResponse.json(
+        {
+          error:
+            "Some selected sales cannot be deleted. Nothing was deleted.",
+          blockedSales: result.blockedSales,
+        },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       message: "Selected sales deleted successfully.",
-      deletedCount: sales.length,
+      deletedCount: result.deletedCount,
     });
   } catch (error) {
     console.error("Bulk delete sales error:", error);
+
+    if (isTransactionConflict(error)) {
+      return NextResponse.json(
+        {
+          error:
+            "Another operation changed these sales or their business day. Refresh and try again.",
+        },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json(
       { error: "Unable to delete selected sales." },

@@ -362,6 +362,12 @@ export async function PATCH(request: NextRequest) {
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      const closingExists = await tx.dailyClosing.count();
+
+      if (closingExists > 0) {
+        throw new Error("OPENING_BALANCE_LOCKED");
+      }
+
       const existing = await tx.businessSetting.findFirst();
 
       const setting = existing
@@ -388,6 +394,8 @@ export async function PATCH(request: NextRequest) {
       });
 
       return setting;
+    }, {
+      isolationLevel: "Serializable",
     });
 
     return NextResponse.json({
@@ -398,6 +406,13 @@ export async function PATCH(request: NextRequest) {
     const message = error instanceof Error ? error.message : "";
 
     console.error("Cashbook PATCH:", error);
+
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2034") {
+      return NextResponse.json(
+        { error: "Cashbook changed concurrently. Refresh and try again." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json(
       {

@@ -30,6 +30,15 @@ function money(value: unknown) {
   return Number(value || 0);
 }
 
+function isTransactionConflict(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2034"
+  );
+}
+
 // GET: Daily summary or archived closing records
 export async function GET(request: NextRequest) {
   try {
@@ -288,15 +297,16 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const conflict = isTransactionConflict(error);
     console.error("Daily Closing POST:", error);
 
     return NextResponse.json(
       {
         error: message === "ALREADY_CLOSED"
           ? "This business day is already closed."
-          : "Unable to close the business day.",
+          : conflict ? "Another operation changed this business day. Refresh and try again." : "Unable to close the business day.",
       },
-      { status: message === "ALREADY_CLOSED" ? 409 : 500 }
+      { status: message === "ALREADY_CLOSED" || conflict ? 409 : 500 }
     );
   }
 }
@@ -362,7 +372,7 @@ export async function PATCH(request: NextRequest) {
           newData: { isClosed: false, reason },
         },
       });
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({
       success: true,
@@ -370,15 +380,16 @@ export async function PATCH(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const conflict = isTransactionConflict(error);
     console.error("Daily Closing PATCH:", error);
 
     return NextResponse.json(
       {
         error: message === "DAY_NOT_CLOSED"
           ? "This business day is not currently closed."
-          : "Unable to reopen the business day.",
+          : conflict ? "Another operation changed this business day. Refresh and try again." : "Unable to reopen the business day.",
       },
-      { status: message === "DAY_NOT_CLOSED" ? 409 : 500 }
+      { status: message === "DAY_NOT_CLOSED" || conflict ? 409 : 500 }
     );
   }
 }
@@ -453,7 +464,7 @@ export async function DELETE(request: NextRequest) {
           newData: Prisma.DbNull,
         },
       });
-    });
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({
       success: true,
@@ -461,15 +472,16 @@ export async function DELETE(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    const conflict = isTransactionConflict(error);
     console.error("Daily Closing DELETE:", error);
 
     return NextResponse.json(
       {
         error: message === "CLOSING_NOT_FOUND"
           ? "Closing record not found."
-          : message || "Unknown deletion error.",
+          : conflict ? "Another operation changed this business day. Refresh and try again." : "Unable to delete the daily closing record.",
       },
-      { status: message === "CLOSING_NOT_FOUND" ? 404 : 500 }
+      { status: message === "CLOSING_NOT_FOUND" ? 404 : conflict ? 409 : 500 }
     );
   }
 }
