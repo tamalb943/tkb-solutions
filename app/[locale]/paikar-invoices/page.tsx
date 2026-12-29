@@ -9,11 +9,11 @@ type Paikar = { id: string; name: string; shopName?: string | null; phone?: stri
 type Sale = {
   id: string; saleDate: string; totalKg: number | string; totalBostaWeight: number | string;
   finalWeight: number | string; ratePerKg: number | string; finalTotalAmount: number | string;
-  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string;
+  fishType: { name: string }; bepari: { id: string; name: string }; bags: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string; motBostarShongkha?: number | string;
 };
 type Item = {
   id: string; fishName: string; grossWeight: number | string; bostaWeight: number | string;
-  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string } | null;
+  netWeight: number | string; ratePerKg: number | string; totalAmount: number | string; saleDate: string; sale?: { bepari?: { name?: string } | null; bags?: { id: string; bagNumber: number; weightKg: number | string; indicator?: string | null }[]; totalBostaPrice?: number | string; motBostarShongkha?: number | string } | null;
 };
 type Invoice = {
   id: string; invoiceNumber: string; invoiceType: string; status: string;
@@ -518,7 +518,7 @@ export default function PaikarInvoicesPage() {
               <tbody>
                 {active.items.map((item, index) => (
                   <tr key={item.id} className="">
-                    <td className="border border-slate-500 px-1 py-1 text-center align-middle tabular-nums">{toBanglaNumber(item.sale?.bags?.length ?? 0)}</td>
+                    <td className="border border-slate-500 px-1 py-1 text-center align-middle tabular-nums">{toBanglaNumber(item.sale?.motBostarShongkha ?? 0)}</td>
                     <td className="border border-slate-500 px-1 py-1">{item.sale?.bepari?.name || "—"}</td><td className="border border-slate-500 px-1 py-1">
                       <strong>{item.fishName}</strong>
 
@@ -530,7 +530,7 @@ export default function PaikarInvoicesPage() {
                       : ""}</td>
                     <td className="border border-slate-500 px-1 py-1 text-base font-semibold tabular-nums text-right">{qty(item.netWeight)}</td>
                     <td className="border border-slate-500 px-1 py-1 text-base font-semibold tabular-nums text-right">{money(item.ratePerKg)}</td>
-                    <td className="border border-slate-500 px-1 py-1 text-xs tabular-nums text-right">{money(item.sale?.bags?.length ? Number(item.sale.totalBostaPrice || 0) / item.sale.bags.length : 0)}</td>
+                    <td className="border border-slate-500 px-1 py-1 text-xs tabular-nums text-right">{money(Number(item.sale?.motBostarShongkha ?? 0) > 0 ? Number(item.sale?.totalBostaPrice ?? 0) / Number(item.sale?.motBostarShongkha ?? 0) : 0)}</td>
                     <td className="border border-slate-500 px-1 py-1 text-xs tabular-nums text-right">{money(item.sale?.totalBostaPrice ?? 0)}</td>
                     <td className="border border-slate-500 px-1 py-1 text-xs font-bold tabular-nums text-right">{money(item.totalAmount)}</td>
                   </tr>
@@ -543,7 +543,7 @@ export default function PaikarInvoicesPage() {
             <div className="ml-auto w-full max-w-sm space-y-0 text-sm leading-tight flex flex-col items-stretch">
               <div className="flex items-center justify-between gap-6 pb-1">
                 <span>মোট বস্তার সংখ্যা</span>
-                <strong className="text-left">{toBanglaNumber(active.items.reduce((sum, item) => sum + (item.sale?.bags?.length ?? 0), 0))}</strong>
+                <strong className="text-left">{toBanglaNumber(active.items.reduce((sum, item) => sum + Number(item.sale?.motBostarShongkha ?? 0), 0))}</strong>
               </div>
               <div className="flex items-center justify-between gap-6 pb-1">
                 <span>মোট ওজন</span>

@@ -14,6 +14,7 @@ type Sale = {
   totalKg: number | string;
   totalBostaWeight?: number | string;
   totalBostaPrice?: number | string;
+  motBostarShongkha?: number | string;
   finalWeight?: number | string;
   finalTotalAmount?: number | string | null;
   ratePerKg?: number | string | null;
@@ -204,6 +205,7 @@ export default function TukkaPage() {
   const [rate, setRate] = useState("");
   const [totalBostaWeight, setTotalBostaWeight] = useState("0");
   const [totalBostaPrice, setTotalBostaPrice] = useState("0");
+  const [motBostarShongkha, setMotBostarShongkha] = useState("0");
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -335,6 +337,7 @@ export default function TukkaPage() {
           ratePerKg: rate,
           totalBostaWeight,
           totalBostaPrice,
+          motBostarShongkha,
         }),
       });
 
@@ -664,8 +667,22 @@ export default function TukkaPage() {
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
+            <div className="grid gap-4 md:grid-cols-3">
+                            <div>
+                <label className="mb-1 block text-sm text-slate-600">
+                  {isBn ? "\u09ae\u09cb\u099f \u09ac\u09b8\u09cd\u09a4\u09be\u09b0 \u09b8\u0982\u0996\u09cd\u09af\u09be" : "Total Number of Bosta"}
+                </label>
+                <input
+                  className={inputClass}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={motBostarShongkha}
+                  onChange={(e) => setMotBostarShongkha(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+<div>
                 <label className="mb-1 block text-sm text-slate-600">
                   {isBn ? "মোট বস্তার ওজন (কেজি)" : "Total Bosta Weight (kg)"}
                 </label>
@@ -735,6 +752,7 @@ export default function TukkaPage() {
                     setRate("");
                     setTotalBostaWeight("0");
                     setTotalBostaPrice("0");
+                    setMotBostarShongkha("0");
                     setError("");
                   }}
                   className="rounded-lg border border-slate-300 px-6 py-3 text-sm font-medium text-slate-700"
@@ -849,6 +867,7 @@ export default function TukkaPage() {
                             setRate(sale.ratePerKg == null ? "" : String(sale.ratePerKg));
                             setTotalBostaWeight(String(sale.totalBostaWeight ?? 0));
                             setTotalBostaPrice(String(sale.totalBostaPrice ?? 0));
+                            setMotBostarShongkha(String(sale.motBostarShongkha ?? 0));
                             setError("");
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
@@ -895,6 +914,7 @@ export default function TukkaPage() {
                                 setRate("");
                                 setTotalBostaWeight("0");
                                 setTotalBostaPrice("0");
+                    setMotBostarShongkha("0");
                               }
 
                               await loadData();

@@ -59,6 +59,11 @@ input::placeholder {
 }
 
 
+/* TKB shared keyboard accessibility */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 /* TKB Paikar Invoice - A4 Print Design */
 @page {
   size: A4 portrait;

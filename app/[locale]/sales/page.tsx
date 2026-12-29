@@ -25,6 +25,7 @@ type Sale = {
   bags: { id: string; bagNumber: number; weightKg: number | string }[];
   totalBostaWeight?: number | string | null;
   totalBostaPrice?: number | string | null;
+  motBostarShongkha?: number | string | null;
 };
 
 type ChangeRequest = {
@@ -40,6 +41,7 @@ type ChangeRequest = {
     ratePerKg?: number;
     totalBostaWeight?: number;
     totalBostaPrice?: number;
+    motBostarShongkha?: number;
   };
 };
 
@@ -103,6 +105,7 @@ export default function SalesPage() {
   const [editRate, setEditRate] = useState("");
   const [editBostaWeight, setEditBostaWeight] = useState("");
   const [editBostaPrice, setEditBostaPrice] = useState("");
+  const [editBostaCount, setEditBostaCount] = useState("");
   const [editReason, setEditReason] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [pendingRequests, setPendingRequests] = useState<ChangeRequest[]>([]);
@@ -324,6 +327,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
     setEditRate(sale.ratePerKg == null ? "" : String(sale.ratePerKg));
     setEditBostaWeight(sale.totalBostaWeight == null ? "" : String(sale.totalBostaWeight));
     setEditBostaPrice(sale.totalBostaPrice == null ? "" : String(sale.totalBostaPrice));
+    setEditBostaCount(String(sale.motBostarShongkha ?? 0));
     setEditReason("");
     setError("");
   }
@@ -338,9 +342,11 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
     const ratePerKg = Number(editRate);
     const totalBostaWeight = Number(editBostaWeight || 0);
     const totalBostaPrice = Number(editBostaPrice || 0);
+    const motBostarShongkha = Number(editBostaCount || 0);
     if (!Number.isFinite(ratePerKg) || ratePerKg < 0 ||
         !Number.isFinite(totalBostaWeight) || totalBostaWeight < 0 ||
-        !Number.isFinite(totalBostaPrice) || totalBostaPrice < 0) {
+        !Number.isFinite(totalBostaPrice) || totalBostaPrice < 0 ||
+        !Number.isInteger(motBostarShongkha) || motBostarShongkha < 0) {
       setError(isBn ? "দর এবং বস্তার তথ্য সঠিকভাবে লিখুন।" : "Enter valid rate and bag amount values.");
       return;
     }
@@ -361,6 +367,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
         ratePerKg,
         totalBostaWeight,
         totalBostaPrice,
+        motBostarShongkha,
         reason: editReason.trim(),
       };
       const needsApproval = userRole !== "ADMIN" && historicalSalesRequireApproval;
@@ -377,6 +384,7 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
             ratePerKg: payload.ratePerKg,
             totalBostaWeight: payload.totalBostaWeight,
             totalBostaPrice: payload.totalBostaPrice,
+            motBostarShongkha: payload.motBostarShongkha,
           }),
         }
       );
@@ -497,6 +505,9 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
                       <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">PENDING</span>
                     </div>
                     <p className="mt-2 text-sm">{request.reason}</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {isBn ? "\u09aa\u09cd\u09b0\u09b8\u09cd\u09a4\u09be\u09ac\u09bf\u09a4 \u09ae\u09cb\u099f \u09ac\u09b8\u09cd\u09a4\u09be\u09b0 \u09b8\u0982\u0996\u09cd\u09af\u09be" : "Proposed total bosta count"}: {request.proposedData?.motBostarShongkha ?? "—"}
+                    </p>
                     <div className="mt-3 flex gap-2">
                       <button type="button" disabled={reviewingRequestId === request.id} onClick={() => void reviewChangeRequest(request.id, "APPROVED")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
                         {isBn ? "অনুমোদন" : "Approve"}
@@ -547,6 +558,9 @@ deleteError: isBn ? "\u09ac\u09bf\u0995\u09cd\u09b0\u09df\u099f\u09bf\u0020\u09a
                 </label>
                 <label className="text-xs font-semibold text-slate-600">{isBn ? "মোট বস্তার মূল্য" : "Total bag price"}
                   <input type="number" min="0" step="0.01" value={editBostaPrice} onChange={(event) => setEditBostaPrice(event.target.value)} className={inputClass + " mt-1"} placeholder="0" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">{isBn ? "\u09ae\u09cb\u099f \u09ac\u09b8\u09cd\u09a4\u09be\u09b0 \u09b8\u0982\u0996\u09cd\u09af\u09be" : "Total number of bosta"}
+                  <input type="number" min="0" step="1" value={editBostaCount} onChange={(event) => setEditBostaCount(event.target.value)} className={inputClass + " mt-1"} placeholder="0" />
                 </label>
                 {userRole !== "ADMIN" && historicalSalesRequireApproval && (
                   <label className="text-xs font-semibold text-slate-600 sm:col-span-2">{isBn ? "পরিবর্তনের কারণ (আবশ্যক)" : "Reason for change (required)"}

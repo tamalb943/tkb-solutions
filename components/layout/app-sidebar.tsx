@@ -175,7 +175,7 @@ export default function AppSidebar() {
         <button
           type="button"
           onClick={() => setIsMobileMenuOpen((open) => !open)}
-          aria-label={isMobileMenuOpen ? (locale === "bn" ? "à¦®à§‡à¦¨à§ à¦¬à¦¨à§à¦§ à¦•à¦°à§à¦¨" : "Close navigation menu") : (locale === "bn" ? "à¦®à§‡à¦¨à§ à¦–à§à¦²à§à¦¨" : "Open navigation menu")}
+          aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={isMobileMenuOpen}
           aria-controls="tkb-mobile-navigation"
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#c49a45] md:hidden"
@@ -205,7 +205,7 @@ export default function AppSidebar() {
               return (
                 <button
                   key={item.key}
-                  onClick={() => router.push(`/${locale}${item.path}`)}
+                  onClick={() => { setIsMobileMenuOpen(false); router.push(`/${locale}${item.path}`); }}
                   aria-current={active ? "page" : undefined}
                   className={`group relative flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-[background-color,color,box-shadow,transform] duration-300 ease-out hover:-translate-y-0.5 hover:bg-white/10 motion-reduce:transform-none motion-reduce:transition-none ${
                     active
@@ -235,7 +235,7 @@ export default function AppSidebar() {
             {logoutError}
           </p>
         )}
-        <p className="text-xs text-slate-400">TKB Solutions Â© 2026</p>
+        <p className="text-xs text-slate-400">TKB Solutions © 2026</p>
         <button
   onClick={handleLogout}
   disabled={loggingOut}

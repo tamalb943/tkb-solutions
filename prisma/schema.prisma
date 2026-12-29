@@ -207,6 +207,7 @@ model Sale {
   ratePerKg        Decimal? @db.Decimal(14, 2)
   totalKg          Decimal  @default(0) @db.Decimal(14, 3)
   totalBostaWeight Decimal  @default(0) @db.Decimal(14, 3)
+  motBostarShongkha Int @default(0)
   totalBostaPrice  Decimal  @default(0) @db.Decimal(14, 2)
   finalWeight      Decimal  @default(0) @db.Decimal(14, 3)
   finalTotalAmount Decimal? @db.Decimal(14, 2)

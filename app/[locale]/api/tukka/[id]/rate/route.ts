@@ -115,12 +115,17 @@ export async function PATCH(
     const totalBostaPrice = Number(
       body.totalBostaPrice ?? sale.totalBostaPrice
     );
+    const motBostarShongkha = Number(
+      body.motBostarShongkha ?? sale.motBostarShongkha ?? 0
+    );
 
     if (
       !Number.isFinite(totalBostaWeight) ||
       totalBostaWeight < 0 ||
       !Number.isFinite(totalBostaPrice) ||
-      totalBostaPrice < 0
+      totalBostaPrice < 0 ||
+      !Number.isInteger(motBostarShongkha) ||
+      motBostarShongkha < 0
     ) {
       return NextResponse.json(
         { error: "Bosta weight and price must be valid non-negative numbers." },
@@ -208,6 +213,7 @@ export async function PATCH(
       totalKg: Number(sale.totalKg),
       totalBostaWeight: Number(sale.totalBostaWeight),
       totalBostaPrice: Number(sale.totalBostaPrice),
+      motBostarShongkha: sale.motBostarShongkha,
       finalWeight: Number(sale.finalWeight),
       ratePerKg: sale.ratePerKg === null ? null : Number(sale.ratePerKg),
       grossAmount: sale.grossAmount === null ? null : Number(sale.grossAmount),
@@ -226,6 +232,7 @@ export async function PATCH(
           totalKg,
           totalBostaWeight,
           totalBostaPrice,
+          motBostarShongkha,
           finalWeight,
           ratePerKg: rate,
           grossAmount,
@@ -271,6 +278,7 @@ export async function PATCH(
             totalKg,
             totalBostaWeight,
             totalBostaPrice,
+            motBostarShongkha,
             finalWeight,
             ratePerKg: rate,
             grossAmount,

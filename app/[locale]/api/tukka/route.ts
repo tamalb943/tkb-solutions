@@ -94,6 +94,7 @@ export async function GET(request: Request) {
                 saleDate: sale.saleDate,
                 totalKg: sale.totalKg,
                 totalBostaWeight: sale.totalBostaWeight,
+                motBostarShongkha: sale.motBostarShongkha,
                 finalWeight: sale.finalWeight,
                 isComplete: sale.isComplete,
                 paikar: sale.paikar,
@@ -209,6 +210,14 @@ export async function POST(request: Request) {
 
     const totalBostaWeight = Number(body.totalBostaWeight ?? 0);
     const totalBostaPrice = Number(body.totalBostaPrice ?? 0);
+    const motBostarShongkha = Number(body.motBostarShongkha ?? 0);
+
+    if (!Number.isInteger(motBostarShongkha) || motBostarShongkha < 0) {
+      return NextResponse.json(
+        { error: "Total bosta count must be a non-negative integer." },
+        { status: 400 }
+      );
+    }
 
     if (!Number.isFinite(totalBostaWeight) || totalBostaWeight < 0) {
       return NextResponse.json(
@@ -304,6 +313,7 @@ export async function POST(request: Request) {
         totalKg,
         totalBostaWeight,
         totalBostaPrice,
+        motBostarShongkha,
         finalWeight,
         ratePerKg: rate,
         grossAmount,

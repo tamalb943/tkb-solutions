@@ -11,7 +11,7 @@ type Sale = {
   saleDate: string;
   totalKg: number | string;
   finalWeight: number | string;
-  totalBostaPrice: number | string;
+  totalBostaPrice: number | string; motBostarShongkha: number | string;
   grossAmount: number | string;
   commissionAmount: number | string;
   netPayable: number | string;
@@ -697,7 +697,7 @@ export default function InvoicesPage() {
                   {activeInvoice.items.map((item) => (
                     <tr key={item.id} className="border-b">
                       <td className="p-2">{item.sale.fishType.name}</td>
-                      <td className="p-2 text-right">{Number(item.sale.bags?.length ?? 0).toLocaleString(locale === "bn" ? "bn-BD" : "en-IN")}</td>
+                      <td className="p-2 text-right">{Number(item.sale.motBostarShongkha ?? 0).toLocaleString(locale === "bn" ? "bn-BD" : "en-IN")}</td>
                       <td className="p-2 text-right">{Number(item.sale.totalKg).toLocaleString(locale === "bn" ? "bn-BD" : "en-IN")}</td>
                       <td className="p-2 text-right">{item.sale.ratePerKg == null ? "—" : money(item.sale.ratePerKg, locale)}</td>
                       <td className="p-2 text-right">{money(item.sale.netPayable, locale)}</td>
