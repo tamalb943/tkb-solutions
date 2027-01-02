@@ -25,6 +25,7 @@ type BankData = {
   withdrawals: number;
   closingBalance: number;
   entries: Entry[];
+  adminAdjustmentEntries?: Entry[];
 };
 
 
@@ -149,7 +150,7 @@ export default function BankbookPage() {
       setData(result.data);
       setPermissions(result.permissions);
       setIsAdmin(result.userRole === "ADMIN");
-      setOpeningAmount(String(result.data.closingBalance));
+      setOpeningAmount(String(result.data.baseOpeningBankBalance));
     } catch (e) {
       setError(e instanceof Error ? e.message : t.failed);
     } finally {
@@ -577,6 +578,58 @@ export default function BankbookPage() {
             </div>
           )}
         </section>
+
+        {isAdmin && Boolean(data?.adminAdjustmentEntries?.length) && (
+          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
+            <h2 className="mb-2 text-lg font-semibold text-amber-900">
+              Historical adjustment records
+            </h2>
+            <p className="mb-4 text-sm text-amber-800">
+              These legacy balance-adjustment records are excluded from normal Bankbook balances.
+              Review each record before deleting it.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[650px] text-left text-sm">
+                <thead className="bg-amber-100 text-amber-900">
+                  <tr>
+                    <th className="p-3">Date</th>
+                    <th className="p-3">Type</th>
+                    <th className="p-3">Description</th>
+                    <th className="p-3 text-right">Amount</th>
+                    <th className="p-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-amber-200">
+                  {data?.adminAdjustmentEntries?.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="p-3 whitespace-nowrap">
+                        {new Date(entry.entryDate).toLocaleDateString(
+                          isBn ? "bn-BD" : "en-GB",
+                          { timeZone: "Asia/Dhaka" }
+                        )}
+                      </td>
+                      <td className="p-3">
+                        {entry.entryType === "DEPOSIT" ? t.deposit : t.withdrawal}
+                      </td>
+                      <td className="p-3">{entry.description}</td>
+                      <td className="p-3 text-right font-semibold">
+                        {format(Number(entry.amount))}
+                      </td>
+                      <td className="p-3">
+                        <button
+                          onClick={() => deleteEntry(entry.id)}
+                          className="font-semibold text-red-700 hover:underline"
+                        >
+                          {t.delete}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {bankAccountsVisible && (
           <section className="rounded-2xl border border-[#e7e1d5] bg-white p-5 shadow-sm">

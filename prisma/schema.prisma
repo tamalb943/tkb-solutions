@@ -437,6 +437,7 @@ model BankbookEntry {
   reference       String?
   transferGroupId String?
   isCleared       Boolean       @default(false)
+  excludedFromBalance Boolean  @default(false)
   createdById     String?       @db.Uuid
   createdAt       DateTime      @default(now())
 

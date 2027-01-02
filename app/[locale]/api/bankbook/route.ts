@@ -50,16 +50,16 @@ export async function GET(request: NextRequest) {
     const [period, previous, entries, pendingEntries] = await Promise.all([
       prisma.bankbookEntry.groupBy({
         by: ["entryType"],
-        where: { entryDate: { gte: start, lt: endExclusive } },
+        where: { entryDate: { gte: start, lt: endExclusive }, excludedFromBalance: false, OR: [{ reference: null }, { reference: { not: "ADMIN_BALANCE_ADJUSTMENT" } }] },
         _sum: { amount: true },
       }),
       prisma.bankbookEntry.groupBy({
         by: ["entryType"],
-        where: { entryDate: { lt: start } },
+        where: { entryDate: { lt: start }, excludedFromBalance: false, OR: [{ reference: null }, { reference: { not: "ADMIN_BALANCE_ADJUSTMENT" } }] },
         _sum: { amount: true },
       }),
       prisma.bankbookEntry.findMany({
-        where: { entryDate: { gte: start, lt: endExclusive } },
+        where: { entryDate: { gte: start, lt: endExclusive }, OR: [{ reference: null }, { reference: { not: "ADMIN_BALANCE_ADJUSTMENT" } }] },
         include: { createdBy: { select: { name: true } } },
         orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
         take: 500,
@@ -144,6 +144,14 @@ export async function GET(request: NextRequest) {
     const openingBalance = openingBank + adjustedPreviousDeposits - adjustedPreviousWithdrawals;
     const closingBalance = openingBalance + adjustedDeposits - adjustedWithdrawals;
 
+    const adminAdjustmentEntries = user.role === "ADMIN"
+      ? await prisma.bankbookEntry.findMany({
+          where: { reference: "ADMIN_BALANCE_ADJUSTMENT" },
+          include: { createdBy: { select: { name: true } } },
+          orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
+        })
+      : [];
+
     return NextResponse.json({
       success: true,
       userRole: user.role,
@@ -166,6 +174,7 @@ export async function GET(request: NextRequest) {
           ...entry,
           isCheque: isValidChequeEntry(entry),
         })),
+        adminAdjustmentEntries,
       },
     });
   } catch (error) {
@@ -425,120 +434,64 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, entry: cleared, message: "Cheque cleared successfully." });
     }
 
-    // Admin-only target balance adjustment.
-    // Preserve the original opening balance and all DailyClosing records.
+    // Admin-only opening bank balance update.
+    // The opening balance is a stored baseline, not a Bankbook transaction.
     if (!body.id) {
       if (user.role !== "ADMIN") {
         return NextResponse.json({ error: "Admin access required." }, { status: 403 });
       }
 
-      const targetBalance = Number(body.openingBankBalance);
+      const openingBankBalance = Number(body.openingBankBalance);
       const reason = String(body.reason || "").trim();
 
-      if (!Number.isFinite(targetBalance) || targetBalance < 0 || !reason) {
+      if (!Number.isFinite(openingBankBalance) || openingBankBalance < 0 || !reason) {
         return NextResponse.json(
-          { error: "Valid target balance and reason are required." },
+          { error: "Valid opening balance and reason are required." },
           { status: 400 }
         );
       }
 
-      const adjustmentDate = new Date();
-
       const result = await prisma.$transaction(async (tx) => {
-        const setting = await tx.businessSetting.findFirst();
+        const existing = await tx.businessSetting.findFirst();
 
-        const totals = await tx.bankbookEntry.groupBy({
-          by: ["entryType"],
-          where: { entryDate: { lte: adjustmentDate } },
-          _sum: { amount: true },
-        });
-        const unclearedEntries = await tx.bankbookEntry.findMany({
-          where: { entryDate: { lte: adjustmentDate }, isCleared: false, reference: { not: null } },
-          select: { reference: true, entryType: true, amount: true, transferGroupId: true },
-        });
-        const references = [...new Set(unclearedEntries.map((entry) => entry.reference).filter((value): value is string => Boolean(value)))];
-        const [bepariCheques, paikarCheques] = references.length
-          ? await Promise.all([
-              tx.bepariPayment.findMany({ where: { id: { in: references }, method: "CHEQUE", status: "PAID" }, select: { id: true, amount: true } }),
-              tx.paikarPayment.findMany({ where: { receiptNumber: { in: references }, method: "CHEQUE", status: "PAID" }, select: { receiptNumber: true, amount: true } }),
-            ])
-          : [[], []];
-        const bepariByReference = new Map(bepariCheques.map((payment) => [payment.id, payment]));
-        const paikarByReference = new Map(
-          paikarCheques.filter((payment) => payment.receiptNumber).map((payment) => [payment.receiptNumber as string, payment])
-        );
-        const validPending = unclearedEntries.filter((entry) => {
-          if (!entry.reference || entry.transferGroupId) return false;
-          const bepariPayment = bepariByReference.get(entry.reference);
-          const paikarPayment = paikarByReference.get(entry.reference);
-          if (Boolean(bepariPayment) === Boolean(paikarPayment)) return false;
-          const payment = bepariPayment || paikarPayment;
-          const expectedType = bepariPayment ? "WITHDRAWAL" : "DEPOSIT";
-          return Boolean(
-            payment &&
-            entry.entryType === expectedType &&
-            Math.round(Number(entry.amount) * 100) === Math.round(Number(payment.amount) * 100)
-          );
-        });
-        const pendingDeposits = validPending.filter((entry) => entry.entryType === "DEPOSIT").reduce((sum, entry) => sum + money(entry.amount), 0);
-        const pendingWithdrawals = validPending.filter((entry) => entry.entryType === "WITHDRAWAL").reduce((sum, entry) => sum + money(entry.amount), 0);
-
-        const openingBalance = money(setting?.openingBankBalance);
-        const deposits = money(totals.find((x) => x.entryType === "DEPOSIT")?._sum.amount) - pendingDeposits;
-        const withdrawals = money(totals.find((x) => x.entryType === "WITHDRAWAL")?._sum.amount) - pendingWithdrawals;
-
-        const currentBalance = openingBalance + deposits - withdrawals;
-        const difference = Number((targetBalance - currentBalance).toFixed(2));
-
-        let adjustment = null;
-
-        if (Math.abs(difference) >= 0.01) {
-          adjustment = await tx.bankbookEntry.create({
-            data: {
-              entryType: difference > 0 ? "DEPOSIT" : "WITHDRAWAL",
-              amount: Math.abs(difference).toFixed(2),
-              description: `Admin balance adjustment: ${reason}`,
-              reference: "ADMIN_BALANCE_ADJUSTMENT",
-              entryDate: adjustmentDate,
-              transferGroupId: null,
-              createdById: user.id,
-            },
-          });
-
-          await tx.auditLog.create({
-            data: {
-              userId: user.id,
-              action: "CREATE",
-              entity: "BankbookEntry",
-              entityId: adjustment.id,
-              description: `Bank balance adjusted from ${currentBalance.toFixed(2)} to ${targetBalance.toFixed(2)}. Reason: ${reason}`,
-              oldData: { currentBalance },
-              newData: {
-                targetBalance,
-                adjustmentAmount: Math.abs(difference),
-                adjustmentType: difference > 0 ? "DEPOSIT" : "WITHDRAWAL",
-                reason,
-                entryDate: adjustmentDate.toISOString(),
+        const settings = existing
+          ? await tx.businessSetting.update({
+              where: { id: existing.id },
+              data: { openingBankBalance: openingBankBalance.toFixed(2) },
+            })
+          : await tx.businessSetting.create({
+              data: {
+                businessName: "M/s Tapan Kumar Barua",
+                openingBankBalance: openingBankBalance.toFixed(2),
               },
+            });
+
+        await tx.auditLog.create({
+          data: {
+            userId: user.id,
+            action: existing ? "UPDATE" : "CREATE",
+            entity: "BusinessSetting",
+            entityId: settings.id,
+            description: `Opening bank balance updated. Reason: ${reason}`,
+            oldData: existing
+              ? { openingBankBalance: Number(existing.openingBankBalance) }
+              : undefined,
+            newData: {
+              openingBankBalance: Number(settings.openingBankBalance),
+              reason,
             },
-          });
-        }
+          },
+        });
 
         return {
-          currentBalance,
-          targetBalance,
-          adjustmentAmount: Math.abs(difference),
-          adjustmentType: difference === 0 ? null : difference > 0 ? "DEPOSIT" : "WITHDRAWAL",
-          adjustment,
+          openingBankBalance: Number(settings.openingBankBalance),
         };
       }, { isolationLevel: "Serializable" });
 
       return NextResponse.json({
         success: true,
         ...result,
-        message: result.adjustment
-          ? "Bank balance adjusted successfully."
-          : "The bank balance already matches the target. No transaction was needed.",
+        message: "Opening bank balance updated successfully.",
       });
     }
     if (user.role !== "ADMIN" && !(user.role === "MANAGEMENT" && user.canEditBankbook)) {
@@ -723,7 +676,12 @@ export async function DELETE(request: NextRequest) {
         select: { isClosed: true },
       });
 
-      if (day?.isClosed) throw new Error("DAY_CLOSED");
+      const isAdminAdjustment =
+        entry.reference === "ADMIN_BALANCE_ADJUSTMENT" && user.role === "ADMIN";
+
+      if (day?.isClosed && !isAdminAdjustment) {
+        throw new Error("DAY_CLOSED");
+      }
 
       let cashEntry = null;
 
@@ -732,19 +690,19 @@ export async function DELETE(request: NextRequest) {
           where: { transferGroupId: entry.transferGroupId },
         });
 
-        if (!cashEntry) throw new Error("LINKED_ENTRY_MISSING");
+        if (cashEntry) {
+          const cashDateKey = new Date(cashEntry.entryDate.getTime() + 21600000)
+            .toISOString().slice(0, 10);
 
-        const cashDateKey = new Date(cashEntry.entryDate.getTime() + 21600000)
-          .toISOString().slice(0, 10);
+          const cashDay = await tx.dailyTukka.findUnique({
+            where: { date: new Date(`${cashDateKey}T00:00:00.000Z`) },
+            select: { isClosed: true },
+          });
 
-        const cashDay = await tx.dailyTukka.findUnique({
-          where: { date: new Date(`${cashDateKey}T00:00:00.000Z`) },
-          select: { isClosed: true },
-        });
+          if (cashDay?.isClosed) throw new Error("DAY_CLOSED");
 
-        if (cashDay?.isClosed) throw new Error("DAY_CLOSED");
-
-        await tx.cashbookEntry.delete({ where: { id: cashEntry.id } });
+          await tx.cashbookEntry.delete({ where: { id: cashEntry.id } });
+        }
       }
 
       await tx.bankbookEntry.delete({ where: { id } });
